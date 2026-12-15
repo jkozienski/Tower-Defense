@@ -1,7 +1,7 @@
 #include "ui/GameplayUI.h"
 
-GameplayUI::GameplayUI(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager,WaveManager* waveManager, Player* player, Map* map, Projectile* projectile)
-    : window(window), textureManager(textureManager),soundManager(soundManager), waveManager(waveManager), player(player), map(map), projectile(projectile), isTurretSelected(false) {
+GameplayUI::GameplayUI(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager,WaveManager* waveManager, Player* player, Map* map)
+    : window(window), textureManager(textureManager),soundManager(soundManager), waveManager(waveManager), player(player), map(map), isTurretSelected(false) {
 
     this->initFont();
     this->initTexts();
@@ -21,13 +21,7 @@ GameplayUI::GameplayUI(sf::RenderWindow* window, TextureManager* textureManager,
 }
 
 GameplayUI::~GameplayUI() {
-    delete this->soundManager;
-    delete this->textureManager;
-    delete this->map;
-    delete this->player;
-    delete this->projectile;
-    delete this->waveManager;
-    delete this->selectedTower;
+    delete selectedTowerTMP;
 
     for (auto& tower : mapTowers) {
         delete tower;

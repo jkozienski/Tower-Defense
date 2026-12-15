@@ -17,9 +17,6 @@ private:
 
     uiEffect uiEffect;
 
-    sf::Vector2i mousePos;
-    sf::RenderWindow* window;
-
 protected:
     bool buttonPressed = false;
     bool buttonHovered = false;
@@ -28,8 +25,6 @@ public:
     MenuUI(sf::Vector2f size, sf::Vector2f position,
          sf::Color textColor, sf::String buttonText);
     ~MenuUI();
-
-    void updateMousePos();
 
     bool isPressed();
     bool isHovered();

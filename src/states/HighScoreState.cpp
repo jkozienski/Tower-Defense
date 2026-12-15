@@ -1,7 +1,7 @@
 #include "states/HighScoreState.h"
 
 HighScoresState::HighScoresState(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager) : State(window, states, textureManager,soundManager) {
-    returnButton = new MenuUI(sf::Vector2f(410, 48), sf::Vector2f(1000, 600),
+    returnButton = std::make_unique<MenuUI>(sf::Vector2f(410, 48), sf::Vector2f(1000, 600),
         sf::Color::Black, "Return");
 
     this->loadAndSortScores();
@@ -10,11 +10,7 @@ HighScoresState::HighScoresState(sf::RenderWindow* window, std::stack<State*>* s
     this->initMainText();
 }
 
-HighScoresState::~HighScoresState() {
-    delete this->returnButton;
-    delete this->soundManager;
-    delete this->textureManager;
-}
+HighScoresState::~HighScoresState() = default;
 
 void HighScoresState::loadAndSortScores()
 {

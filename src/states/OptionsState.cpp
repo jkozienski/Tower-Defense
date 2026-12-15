@@ -2,9 +2,9 @@
 
 OptionsState::OptionsState(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager)
     : State(window, states, textureManager,soundManager) {
-    returnButton = new MenuUI(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x*0.765f, this->window->getSize().y * 0.835f), sf::Color::Red, "Return");
-    volumeUpButton = new MenuUI(sf::Vector2f(50, 50), sf::Vector2f(this->window->getSize().x * 0.34f, this->window->getSize().y * 0.3f), sf::Color::Green, "+");
-    volumeDownButton = new MenuUI(sf::Vector2f(50, 50), sf::Vector2f(this->window->getSize().x * 0.28f, this->window->getSize().y * 0.3f), sf::Color::Green, "-");
+    returnButton = std::make_unique<MenuUI>(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x*0.765f, this->window->getSize().y * 0.835f), sf::Color::Red, "Return");
+    volumeUpButton = std::make_unique<MenuUI>(sf::Vector2f(50, 50), sf::Vector2f(this->window->getSize().x * 0.34f, this->window->getSize().y * 0.3f), sf::Color::Green, "+");
+    volumeDownButton = std::make_unique<MenuUI>(sf::Vector2f(50, 50), sf::Vector2f(this->window->getSize().x * 0.28f, this->window->getSize().y * 0.3f), sf::Color::Green, "-");
     this->initFont();
     this->initAudioText();
     this->initOptionText();
@@ -12,11 +12,7 @@ OptionsState::OptionsState(sf::RenderWindow* window, std::stack<State*>* states,
 
 }
 
-OptionsState::~OptionsState() {
-    delete this->returnButton;
-    delete this->volumeUpButton;
-    delete this->volumeDownButton;
-}
+OptionsState::~OptionsState() = default;
 
 void OptionsState::initAudioText()
 {

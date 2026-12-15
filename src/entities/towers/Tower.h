@@ -28,7 +28,7 @@ protected:
     int range;
     int cost;
     bool showRange = false;
-    Enemy* targetEnemy;
+    Enemy* targetEnemy = nullptr;
     std::vector<Enemy*> killedEnemies;
 
     sf::Texture projectilePrototype;
@@ -42,7 +42,7 @@ protected:
 public:
 
     Tower( float projectileSpeed, TextureManager* textureManager, SoundManager* soundManager, WaveManager* waveManager,Player* player, int towerDamage, int towerRange, int towerCost);
-    ~Tower();
+    virtual ~Tower();
 
     sf::Sprite sprite;
     bool isActive = false;

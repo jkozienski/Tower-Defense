@@ -22,7 +22,7 @@ private:
     int currentWaveNumber = 0;
 
 public:
-    WaveManager(Map* map, Player* player);
+    WaveManager(Map* map, Player* player, TextureManager* textureManager);
 
     ~WaveManager();
 

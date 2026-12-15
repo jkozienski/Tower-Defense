@@ -8,12 +8,9 @@
 
 class TextureManager {
 public:
-    static void loadTexture(const std::string& name, const std::string& filename);
-    static sf::Texture& getTexture(const std::string& name);
-
-    TextureManager();
-    ~TextureManager();
+    void loadTexture(const std::string& name, const std::string& filename);
+    sf::Texture& getTexture(const std::string& name);
 
 private:
-    static std::unordered_map<std::string, sf::Texture> textures;
+    std::unordered_map<std::string, sf::Texture> textures;
 };

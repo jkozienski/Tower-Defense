@@ -1,15 +1,5 @@
 #include "resources/SoundManager.h"
 
-std::unordered_map<std::string, sf::Sound> SoundManager::sounds;
-std::unordered_map<std::string, sf::SoundBuffer> SoundManager::soundBuffers;
-
-SoundManager::SoundManager() {}
-
-SoundManager::~SoundManager() {
-    sounds.clear();
-    soundBuffers.clear();
-}
-
 void SoundManager::loadSound(const std::string& name, const std::string& filename) {
     if (soundBuffers.find(name) == soundBuffers.end()) {
         sf::SoundBuffer buffer;

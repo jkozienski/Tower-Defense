@@ -1,6 +1,6 @@
 #include "game/WaveManager.h"
 
-WaveManager::WaveManager(Map* map, Player* player) : map(map),player(player) {
+WaveManager::WaveManager(Map* map, Player* player, TextureManager* textureManager) : textureManager(textureManager), map(map), player(player) {
     this->waveExists = false;
 }
 

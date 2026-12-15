@@ -19,13 +19,12 @@
 class GameState : public State
 {
 private:
-	MenuUI* returnButton;
-	Map* map;
+	std::unique_ptr<MenuUI> returnButton;
+	std::unique_ptr<Map> map;
 	std::vector<Tower*> towers;
-	Player* player;
-	GameplayUI* gameplayUI;
-	Projectile* projectile;
-	WaveManager* waveManager;
+	std::unique_ptr<Player> player;
+	std::unique_ptr<WaveManager> waveManager;
+	std::unique_ptr<GameplayUI> gameplayUI;
 
 	std::thread workThread;
 	std::mutex workMtx;

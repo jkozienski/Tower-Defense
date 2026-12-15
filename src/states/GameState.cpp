@@ -2,16 +2,16 @@
 
 GameState::GameState(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager) : State(window, states,textureManager,soundManager) {
 
-	this->returnButton = new MenuUI(sf::Vector2f(1, 1), sf::Vector2f(5.f, -2.f),
+	this->returnButton = std::make_unique<MenuUI>(sf::Vector2f(1, 1), sf::Vector2f(5.f, -2.f),
 		sf::Color::Red, "X");
 
-	this->player = new Player(10, 0, 500);
+	this->player = std::make_unique<Player>(10, 0, 500);
 
-	this->map = new Map("assets/maps/map.txt",48.f,48.f,this->textureManager);
+	this->map = std::make_unique<Map>("assets/maps/map.txt",48.f,48.f,this->textureManager);
 
-	this->waveManager = new WaveManager(this->map,this->player);
+	this->waveManager = std::make_unique<WaveManager>(map.get(), player.get(), textureManager);
 
-	this->gameplayUI = new GameplayUI(this->window, this->textureManager,this->soundManager,this->waveManager ,this->player,this->map,this->projectile);
+	this->gameplayUI = std::make_unique<GameplayUI>(this->window, this->textureManager,this->soundManager,waveManager.get(), player.get(), map.get());
 
 	this->running = true;
 	workThread = std::thread(&GameState::checkPlayerHP, this);
@@ -30,10 +30,6 @@ GameState::~GameState() {
 	if (this->workThread.joinable()) {
 		this->workThread.join();
 	}
-	delete this->map;
-	delete this->player;
-	delete this->waveManager;
-	delete this->soundManager;
 
 	for (auto tower : towers) {
 		delete tower;
@@ -142,7 +138,7 @@ void GameState::update(const float& dt)
 		this->soundManager->getSound("GameoverTheme").setLoop(1);
 
 		this->states->pop();
-		this->states->push(new GameOverState(this->window, this->states, this->textureManager, this->player, this->soundManager, this->gameDuration.asSeconds() / 60, static_cast<int>(this->gameDuration.asSeconds()) % 60));
+		this->states->push(new GameOverState(this->window, this->states, this->textureManager, player.get(), this->soundManager, this->gameDuration.asSeconds() / 60, static_cast<int>(this->gameDuration.asSeconds()) % 60));
 	}
 
 }

@@ -25,14 +25,6 @@ MenuUI::MenuUI(sf::Vector2f size, sf::Vector2f position,
 
 MenuUI::~MenuUI() = default;
 
-void MenuUI::updateMousePos()
-{
-    if (window != nullptr) {
-        this->mousePos = sf::Mouse::getPosition(*window);
-    }
-
-}
-
 bool MenuUI::isPressed()
 {
     if(this->uiEffect == uiEffect::uiPressed)
@@ -51,8 +43,6 @@ bool MenuUI::isHovered()
 
 void MenuUI::update(sf::Vector2f mousePos)
 {
-
-    this->updateMousePos();
 
     if (!this->shape.getGlobalBounds().contains(mousePos)) {
         this->uiEffect = uiEffect::uiDefault;

@@ -5,6 +5,7 @@
 #include <vector>
 #include <stack>
 #include <map>
+#include <memory>
 
 #include "ui/MenuUI.h"
 #include "resources/TextureManager.h"
@@ -23,7 +24,6 @@ private:
 protected:
 	TextureManager* textureManager;
 	SoundManager* soundManager;
-	MenuUI* menuUI;
 	sf::RenderWindow* window;
 	bool quit;
 	bool menuReturn;
@@ -32,7 +32,7 @@ protected:
 
 	std::stack<State*>* states;
 
-	std::map<std::string, MenuUI*> button;
+	std::map<std::string, std::unique_ptr<MenuUI>> button;
 
 public:
 	State(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager);

@@ -6,7 +6,7 @@
 
 class HighScoresState : public State {
 private:
-    MenuUI* returnButton;
+    std::unique_ptr<MenuUI> returnButton;
     std::vector<std::tuple<std::string, int, int, int>> highScores;
     sf::Font font;
     sf::Text mainText;

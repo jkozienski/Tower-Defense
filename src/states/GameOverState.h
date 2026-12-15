@@ -6,10 +6,10 @@
 
 class GameOverState : public State {
 private:
-    MenuUI* quitButton;
-    Player* player;
-    sf::Text gameOverText;
+    std::unique_ptr<MenuUI> quitButton;
+    int score;
     sf::Font font;
+    sf::Text gameOverText;
     sf::Text namePromptText;
     sf::Text playerNameText;
     sf::Text durationText;

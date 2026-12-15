@@ -9,18 +9,15 @@
 class Game
 {
 private:
-
-protected:
-	TextureManager* textureManager;
-	SoundManager* soundManager;
+	// States borrow the window and resources, which outlive them.
+	sf::RenderWindow window;
+	TextureManager textureManager;
+	SoundManager soundManager;
 	sf::Image icon;
-	sf::RenderWindow *window;
 	sf::Event sfEvent;
 
 	sf::Clock dtClock;
 	float dt;
-
-	MenuUI* button;
 
 	std::stack<State*> states;
 

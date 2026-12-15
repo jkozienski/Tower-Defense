@@ -4,13 +4,13 @@
 
 class OptionsState : public State {
 private:
-    MenuUI* returnButton;
-    MenuUI* volumeUpButton;
-    MenuUI* volumeDownButton;
+    std::unique_ptr<MenuUI> returnButton;
+    std::unique_ptr<MenuUI> volumeUpButton;
+    std::unique_ptr<MenuUI> volumeDownButton;
+    sf::Font font;
     sf::Text audioText;
     sf::Text optionText;
 
-    sf::Font font;
     float volumeLevel ;
 
     void initFont();

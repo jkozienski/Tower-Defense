@@ -3,31 +3,22 @@
 MainMenu::MainMenu(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager) : State(window,states,textureManager, soundManager)
 {
 	{
-		this->button["Start_Game"] = new MenuUI(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x * 0.6527f,this->window->getSize().y * 0.555f),
+		this->button["Start_Game"] = std::make_unique<MenuUI>(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x * 0.6527f,this->window->getSize().y * 0.555f),
 			 sf::Color::Black, "Start Game");
 
-		this->button["Options"] = new MenuUI(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x * 0.6527f, this->window->getSize().y * 0.638888f),
+		this->button["Options"] = std::make_unique<MenuUI>(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x * 0.6527f, this->window->getSize().y * 0.638888f),
 			 sf::Color::Black, "Options");
 
-		this->button["High_Scores"] = new MenuUI(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x * 0.6527f, this->window->getSize().y * 0.721f),
+		this->button["High_Scores"] = std::make_unique<MenuUI>(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x * 0.6527f, this->window->getSize().y * 0.721f),
 			 sf::Color::Black, "High Scores");
 
-		this->button["Quit"] = new MenuUI(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x * 0.6527f, this->window->getSize().y * 0.804f),
+		this->button["Quit"] = std::make_unique<MenuUI>(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x * 0.6527f, this->window->getSize().y * 0.804f),
 			 sf::Color::Black, "Quit");
 	}
 
 }
 
-MainMenu::~MainMenu()
-{
-	delete this->button["Quit"];
-	delete this->button["High_Scores"];
-	delete this->button["Options"];
-	delete this->button["Start_Game"];
-
-	delete this->soundManager;
-	delete this->textureManager;
-}
+MainMenu::~MainMenu() = default;
 
 void MainMenu::drawMenuBG()
 {
@@ -93,7 +84,7 @@ void MainMenu::updateButtons()
 void MainMenu::update(const float& dt)
 {
 	this->updateMousePos();
-	for (auto it : this->button) {
+	for (const auto& it : this->button) {
 		it.second->update(this->mousePos);
 	}
 
@@ -112,7 +103,7 @@ void MainMenu::render(sf::RenderTarget* target)
 
 	this->drawMenuBG();
 
-	for (auto it : this->button) {
+	for (const auto& it : this->button) {
 		it.second->render(target);
 	}
 }

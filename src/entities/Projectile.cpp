@@ -1,7 +1,7 @@
 #include "entities/Projectile.h"
 
 Projectile::Projectile(Player* player, TextureManager* textureManager, sf::Vector2f startPosition, sf::Vector2f direction, float speed)
-    : position(startPosition), direction(direction), speed(speed), active(true)
+    : player(player), textureManager(textureManager), speed(speed), active(true), position(startPosition), direction(direction)
 {
     this->sprite.setTexture(this->textureManager->getTexture("Projectile1"));
 

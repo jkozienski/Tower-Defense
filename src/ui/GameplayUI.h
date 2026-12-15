@@ -45,14 +45,13 @@ private:
 
     bool isTurretSelected;
     WaveManager* waveManager;
-    Projectile* projectile;
     Player* player;
     Map* map;
     TextureManager* textureManager;
     SoundManager* soundManager;
     std::vector<Tower*> menuTowers;
     std::vector<Tower*> mapTowers;
-    Tower* selectedTower;
+    Tower* selectedTower = nullptr;
     Tower* selectedTowerTMP = nullptr;
 
     bool isHoveringIcon=false;
@@ -66,7 +65,7 @@ private:
     bool isTowerSelected()const;
 
 public:
-    GameplayUI(sf::RenderWindow* window,TextureManager* textureManager, SoundManager* soundManager,WaveManager* waveManager, Player* player, Map* map, Projectile* projectile);
+    GameplayUI(sf::RenderWindow* window,TextureManager* textureManager, SoundManager* soundManager,WaveManager* waveManager, Player* player, Map* map);
     virtual ~GameplayUI();
 
     void updateMousePos();
