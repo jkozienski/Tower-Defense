@@ -14,6 +14,7 @@
 
 class Tower
 {
+    friend struct GameTests;
     [[nodiscard]] const Enemy* detectEnemies() const;
     void fire(const Enemy& target);
 

@@ -4,6 +4,7 @@
 #include <regex>
 
 class GameOverState : public State {
+    friend struct GameTests;
 private:
     std::unique_ptr<MenuUI> quitButton;
     int score;

@@ -7,6 +7,7 @@
 
 class Game
 {
+    friend struct GameTests;
 private:
 	// States borrow the window and resources, which outlive them.
 	sf::RenderWindow window;

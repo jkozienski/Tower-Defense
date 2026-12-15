@@ -10,6 +10,7 @@
 
 class GameState : public State
 {
+    friend struct GameTests;
 private:
 	std::unique_ptr<MenuUI> returnButton;
 	std::unique_ptr<Map> map;

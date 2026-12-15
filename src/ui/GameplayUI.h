@@ -19,6 +19,7 @@
 #include "entities/towers/TowerHigh.h"
 
 class GameplayUI {
+    friend struct GameTests;
 private:
     const sf::Font& font;
     int displayedCoins = -1;

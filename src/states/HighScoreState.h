@@ -5,6 +5,7 @@
 #include <ranges>
 
 class HighScoresState : public State {
+    friend struct GameTests;
 private:
     std::unique_ptr<MenuUI> returnButton;
     std::vector<std::tuple<std::string, int, int, int>> highScores;

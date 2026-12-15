@@ -11,7 +11,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include(CTest)
 include(cmake/SFML.cmake)
 
-add_executable(TowerDefense
+add_library(TowerDefenseCore STATIC
     src/core/Game.cpp
     src/core/State.cpp
     src/entities/Player.cpp
@@ -26,7 +26,6 @@ add_executable(TowerDefense
     src/entities/towers/TowerMid.cpp
     src/game/Map.cpp
     src/game/WaveManager.cpp
-    src/main.cpp
     src/resources/SoundManager.cpp
     src/resources/TextureManager.cpp
     src/states/GameOverState.cpp
@@ -37,12 +36,21 @@ add_executable(TowerDefense
     src/ui/GameplayUI.cpp
     src/ui/MenuUI.cpp
 )
-target_include_directories(TowerDefense PRIVATE src)
-target_compile_features(TowerDefense PRIVATE cxx_std_20)
-target_link_libraries(TowerDefense PRIVATE sfml-graphics sfml-audio)
-set_target_properties(TowerDefense PROPERTIES CXX_EXTENSIONS OFF)
-target_compile_options(TowerDefense PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
-target_link_options(TowerDefense PRIVATE -static)
+target_include_directories(TowerDefenseCore PUBLIC src)
+target_compile_features(TowerDefenseCore PUBLIC cxx_std_20)
+target_link_libraries(TowerDefenseCore PUBLIC sfml-graphics sfml-audio)
+set_target_properties(TowerDefenseCore PROPERTIES CXX_EXTENSIONS OFF)
+set(game_warnings -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+target_compile_options(TowerDefenseCore PRIVATE ${game_warnings})
+
+function(game_executable name source)
+    add_executable(${name} ${source})
+    target_link_libraries(${name} PRIVATE TowerDefenseCore)
+    set_target_properties(${name} PROPERTIES CXX_EXTENSIONS OFF)
+    target_compile_options(${name} PRIVATE ${game_warnings})
+    target_link_options(${name} PRIVATE -static)
+    add_dependencies(${name} runtime_assets)
+endfunction()
 
 # Track assets independently of linking. Never copy or replace player scores.
 file(GLOB_RECURSE assets CONFIGURE_DEPENDS RELATIVE "${PROJECT_SOURCE_DIR}" "assets/*")
@@ -57,9 +65,14 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/openal32.dll"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${openal_dll}" "${CMAKE_BINARY_DIR}/openal32.dll"
     DEPENDS "${openal_dll}" VERBATIM)
 add_custom_target(runtime_assets DEPENDS ${runtime_files} "${CMAKE_BINARY_DIR}/openal32.dll")
-add_dependencies(TowerDefense runtime_assets)
+game_executable(TowerDefense src/main.cpp)
 
 if(BUILD_TESTING)
+    game_executable(GameTests tests/GameTests.cpp)
+    foreach(scenario IN ITEMS player waves combat scores lifecycle)
+        add_test(NAME ${scenario} COMMAND GameTests ${scenario})
+        set_tests_properties(${scenario} PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+    endforeach()
     add_test(NAME runtime_assets COMMAND "${CMAKE_COMMAND}"
         "-Dsource=${PROJECT_SOURCE_DIR}" "-Dopenal=${openal_dll}"
         "-Dgame=$<TARGET_FILE:TowerDefense>" -P "${PROJECT_SOURCE_DIR}/cmake/CheckRuntime.cmake")
