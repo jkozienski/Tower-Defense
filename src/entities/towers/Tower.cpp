@@ -26,23 +26,22 @@ void Tower::setPosition(float x, float y)
 
 }
 
-void Tower::detectEnemies() {
+const Enemy* Tower::detectEnemies() const {
     auto& enemies = waveManager->getEnemies();
     for (const auto& enemy : enemies) {
 
-        float distance = sqrt(pow(enemy->getPosition().x - this->getPosition().x, 2) +
-            pow(enemy->getPosition().y - this->getPosition().y, 2));
+        float distance = sqrt(pow(enemy->getPosition().x - position.x, 2) +
+            pow(enemy->getPosition().y - position.y, 2));
         if (distance <= this->range) {
-            this->targetEnemy = enemy;
-            return;
+            return enemy.get();
         }
     }
-    this->targetEnemy = nullptr;
+    return nullptr;
 }
 
-void Tower::fire() {
-    if (targetEnemy && !projectileActive && fireClock.getElapsedTime() >= fireInterval) {
-        sf::Vector2f direction = targetEnemy->getPosition() - this->getPosition();
+void Tower::fire(const Enemy& target) {
+    if (!projectileActive && fireClock.getElapsedTime() >= fireInterval) {
+        sf::Vector2f direction = target.getPosition() - this->getPosition();
         float length = sqrt(direction.x * direction.x + direction.y * direction.y);
         direction /= length;
 
@@ -75,11 +74,6 @@ void Tower::updateProjectiles(const float& dt) {
     }
 }
 
-Enemy* Tower::getEnemy()
-{
-    return this->targetEnemy;
-}
-
 int Tower::getTowerCost()
 {
     return this->cost;
@@ -103,7 +97,7 @@ void Tower::handleMouseInteraction(const sf::Vector2f& mousePos)
 
 void Tower::checkCollisions() {
     for (auto projectile : projectiles) {
-        for (auto enemy : waveManager->getEnemies()) {
+        for (const auto& enemy : waveManager->getEnemies()) {
             if (projectile->getGlobalBounds().intersects(enemy->getGlobalBounds()) && !projectileHit) {
                 projectile->changeActive(false);
                 enemy->decreaseHealth(this->damage);
@@ -116,7 +110,6 @@ void Tower::checkCollisions() {
                     this->player->increaseScore(enemy->getScore());
 
                     this->player->increaseCoins(enemy->getCoins());
-                    killedEnemies.push_back(enemy);
                 }
                 break; // A projectile can hit only one enemy.
             }
@@ -124,16 +117,11 @@ void Tower::checkCollisions() {
     }
 }
 
-std::vector<Enemy*> Tower::getKilledEnemies() {
-    return this->killedEnemies;
-}
-
 void Tower::update(const float& dt)
 {
 
-    this->detectEnemies();
-    if (targetEnemy) {
-        this->fire();
+    if (const auto* target = detectEnemies()) {
+        fire(*target);
     }
     this->checkCollisions();
     this->updateProjectiles(dt);

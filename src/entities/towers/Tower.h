@@ -13,6 +13,9 @@
 
 class Tower
 {
+    [[nodiscard]] const Enemy* detectEnemies() const;
+    void fire(const Enemy& target);
+
 protected:
     sf::CircleShape shape;
     sf::CircleShape rangeCoverage;
@@ -28,8 +31,6 @@ protected:
     int range;
     int cost;
     bool showRange = false;
-    Enemy* targetEnemy = nullptr;
-    std::vector<Enemy*> killedEnemies;
 
     sf::Texture projectilePrototype;
     std::vector<Projectile*> projectiles;
@@ -46,7 +47,6 @@ public:
 
     sf::Sprite sprite;
     bool isActive = false;
-    std::vector<Enemy*> getKilledEnemies();
     virtual void displayInfo() const = 0;
     virtual void updateMousePos(sf::RenderWindow* window) = 0;
     void setPosition(float x, float y);
@@ -55,10 +55,7 @@ public:
     void handleMouseInteraction(const sf::Vector2f& mousePos);
 
     void checkCollisions();
-    void detectEnemies();
-    void fire();
     void updateProjectiles(const float& dt);
-    Enemy* getEnemy();
     sf::Clock fireClock;
     sf::Time fireInterval;
 

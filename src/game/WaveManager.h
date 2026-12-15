@@ -1,41 +1,28 @@
 #pragma once
 #include "entities/enemies/Enemy.h"
-#include "entities/enemies/EnemyEasy.h"
-#include "entities/enemies/EnemyMedium.h"
-#include "entities/enemies/EnemyHard.h"
-#include "entities/Player.h"
 
+#include <memory>
 #include <vector>
-#include <algorithm>
-#include <ranges>
-#include <iostream>
-#include <random>
 
 class WaveManager {
-private:
-    std::vector<std::vector<Enemy*>> waves;
-    std::vector<Enemy*> enemiesInWave;
+    std::vector<std::unique_ptr<Enemy>> enemies;
     TextureManager* textureManager;
     Map* map;
     Player* player;
-    bool waveExists;
     int currentWaveNumber = 0;
+
+    void generateWave(int minEasy, int maxEasy, int minMedium, int maxMedium, int minHard, int maxHard);
 
 public:
     WaveManager(Map* map, Player* player, TextureManager* textureManager);
 
-    ~WaveManager();
+    [[nodiscard]] bool getWaveExists() const { return !enemies.empty(); }
+    [[nodiscard]] int getWaveNumber() const { return currentWaveNumber; }
 
-    const bool& getWaveExists() const;
+    // Enemy references are valid only until the next wave update.
+    [[nodiscard]] const std::vector<std::unique_ptr<Enemy>>& getEnemies() const { return enemies; }
 
-    void generateWave(int minEasy, int maxEasy, int minMedium, int maxMedium, int minHard, int maxHard);
-
-    const std::vector<std::vector<Enemy*>>& getWaves() const;
-    const std::vector<Enemy*>& getEnemies() const;
-
-    const int getWaveNumber();
     void startNewWave();
-
     void update(const float& dt);
     void render(sf::RenderTarget* target);
 };
