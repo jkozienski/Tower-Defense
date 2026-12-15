@@ -7,15 +7,10 @@
 MapGenerationConfig MapGenerationConfig::preset(Difficulty level, std::uint32_t seed) {
     MapGenerationConfig c;
     c.seed = seed;
-    if (level == Difficulty::Easy) {
-        c.minLength = 49; c.maxLength = 60;
-        c.minSites = 60; c.maxSites = 100;
-        c.minTurns = 10; c.maxTurns = 14;
-    } else if (level == Difficulty::Hard) {
-        c.minLength = 33; c.maxLength = 40;
-        c.minSites = 36; c.maxSites = 65;
-        c.minTurns = 4; c.maxTurns = 8;
-    }
+    const auto& p = balance::profile(level);
+    c.minLength = p.lengthMin; c.maxLength = p.lengthMax;
+    c.minSites = p.sitesMin; c.maxSites = p.sitesMax;
+    c.minTurns = p.turnsMin; c.maxTurns = p.turnsMax;
     return c;
 }
 

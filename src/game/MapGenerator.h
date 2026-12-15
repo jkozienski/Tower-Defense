@@ -1,4 +1,5 @@
 #pragma once
+#include "game/Balance.h"
 #include <SFML/System/Vector2.hpp>
 #include <cstdint>
 #include <istream>
@@ -6,13 +7,12 @@
 #include <vector>
 
 using Grid = std::vector<std::vector<char>>;
-enum class Difficulty { Easy, Normal, Hard };
 
 struct MapGenerationConfig {
     int width = 28, height = 15;
-    int minLength = 41, maxLength = 48;
-    int minSites = 48, maxSites = 82;
-    int minTurns = 6, maxTurns = 12;
+    int minLength = balance::profile(Difficulty::Medium).lengthMin, maxLength = balance::profile(Difficulty::Medium).lengthMax;
+    int minSites = balance::profile(Difficulty::Medium).sitesMin, maxSites = balance::profile(Difficulty::Medium).sitesMax;
+    int minTurns = balance::profile(Difficulty::Medium).turnsMin, maxTurns = balance::profile(Difficulty::Medium).turnsMax;
     int minSegment = 2, gap = 1;
     int attempts = 128, stepLimit = 128;
     std::uint32_t seed = 0;

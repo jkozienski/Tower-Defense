@@ -52,7 +52,7 @@ public:
 
     void checkCollisions();
     void updateProjectile(const float& dt);
-    sf::Clock fireClock;
+    float cooldown = 0;
     sf::Time fireInterval;
 
     const auto& local() const { return bonuses; }

@@ -3,7 +3,7 @@
 using namespace upgrades;
 
 Player::Player(int hp, int points, int money)
-    : currentHP(std::clamp(hp,1,hpLimit)), maxHP(currentHP), score(points), coins(money) {}
+    : currentHP(std::clamp(hp,1,hpLimit)), maxHP(currentHP), startingHP(currentHP), score(points), coins(money) {}
 
 bool Player::canApply(Kind kind) const {
     if (kind == Heal) return currentHP < maxHP;

@@ -2,6 +2,7 @@
 #include "entities/towers/Tower.h"
 
 class UpgradeDraft {
+    friend struct GameTests;
 public:
     using Towers = std::vector<std::unique_ptr<Tower>>;
     UpgradeDraft(Player& owner, WaveManager& manager, const Towers& placed)

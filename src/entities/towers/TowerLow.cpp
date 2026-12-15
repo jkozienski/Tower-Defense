@@ -9,7 +9,7 @@ TowerLow::TowerLow( float shotSpeed, TextureManager* texturesIn,SoundManager* au
     sf::Color rangeColor = sf::Color::Green;
     rangeColor.a = 32;
     this->rangeCoverage.setFillColor(rangeColor);
-    this->fireInterval = sf::milliseconds(600);
+    this->fireInterval = sf::milliseconds(balance::towers[0].delayMs);
 }
 
 TowerLow::~TowerLow() = default;
@@ -24,5 +24,5 @@ void TowerLow::displayInfo() const
 void TowerLow::updateMousePos(sf::RenderWindow* window)
 {
     this->TEMPmousePos = sf::Mouse::getPosition(*window);
-    mousePos = sf::Vector2f(TEMPmousePos);
+    mousePos = window->mapPixelToCoords(TEMPmousePos);
 }

@@ -1,34 +1,10 @@
 #pragma once
-#include <algorithm>
+#include "game/Balance.h"
 #include <array>
 #include <random>
 #include <vector>
 
 namespace upgrades {
-enum Kind { Damage, Speed, Range, Critical, Bounty, Heal, Discount, Income, Capacity, Count };
-struct Definition {
-    const char* name;
-    const char* icon;
-    std::array<int,3> amounts;
-    int cap;
-};
-inline constexpr int initialHP = 5, hpLimit = 20, minimumPrice = 10;
-inline constexpr int waveReward = 20, criticalMultiplier = 2;
-inline constexpr double extraCarrierChance = 0.05;
-inline constexpr std::array weights{70,25,5};
-inline constexpr std::array prices{50,125,225};
-inline constexpr std::array<Definition, Count> definitions{{
-    {"Damage",       "Projectile1", {3,5,12}, 300},
-    {"Attack speed", "TurretLVL2",  {3,6,10}, 300},
-    {"Range",        "TurretLVL1",  {5,10,15},150},
-    {"Crit chance",  "TurretLVL3",  {2,5,10}, 100},
-    {"Kill coins",   "Coin",        {5,10,20},300},
-    {"Restore HP",   "HPfull",      {1,2,3},  hpLimit},
-    {"Build cost",   "Coin",        {3,5,10}, 80},
-    {"Wave income",  "Coin",        {5,10,20},300},
-    {"Max HP",       "HPfull",      {1,2,3},  hpLimit}
-}};
-static_assert(initialHP > 0 && hpLimit >= initialHP && definitions[Critical].cap <= 100);
 struct Card {
     Kind kind;
     int rarity;

@@ -6,49 +6,23 @@
 #include <random>
 #include <cmath>
 
-WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn)
-    : textureManager(texturesIn), map(levelMap), player(owner) {}
+WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty)
+    : textureManager(texturesIn), map(levelMap), player(owner), level(difficulty) {}
 
-void WaveManager::generateWave(int minEasy, int maxEasy, int minMedium, int maxMedium, int minHard, int maxHard) {
-    auto& gen = rng;
-
-    std::uniform_int_distribution<> distEasy(minEasy + this->currentWaveNumber, maxEasy + this->currentWaveNumber);
-    std::uniform_int_distribution<> distMedium(minMedium + this->currentWaveNumber, maxMedium + this->currentWaveNumber);
-    std::uniform_int_distribution<> distHard(minHard + this->currentWaveNumber, maxHard + this->currentWaveNumber);
-
-    int numEasy = distEasy(gen);
-    int numMedium = distMedium(gen);
-    int numHard = distHard(gen);
-
-    int hpMid= 30;
-    int hpEasy= 25;
-    int hpHard = 38;
-    enemies.reserve(numMedium + numEasy + numHard);
-
-    if (this->currentWaveNumber % 3 == 0) {
-        const float bonus = static_cast<float>(currentWaveNumber) * 1.2f;
-        hpMid = static_cast<int>(static_cast<float>(hpMid) + bonus);
-        hpEasy = static_cast<int>(static_cast<float>(hpEasy) + bonus);
-        hpHard = static_cast<int>(static_cast<float>(hpHard) + bonus);
-
-    }
-
+void WaveManager::generateWave() {
+    const auto wave = balance::wave(level,currentWaveNumber);
     auto spawn = map->waypoints().front() - sf::Vector2f(map->getWidthTile()/2,map->getHeightTile()/2);
-    for (int i = 0; i < numMedium; ++i) {
-        enemies.push_back(std::make_unique<EnemyMedium>(
-            spawn, hpMid, 100, 10, 160.f, 9, 75, map, textureManager, player));
-        spawn.x -= map->getWidthTile()*1.25f;
-    }
-    for (int i = 0; i < numEasy; ++i) {
-        enemies.push_back(std::make_unique<EnemyEasy>(
-            spawn, hpEasy, 10, 10, 160.f, 5, 50, map, textureManager, player));
-        spawn.x -= map->getWidthTile()*1.5f;
-    }
-    for (int i = 0; i < numHard; ++i) {
-        enemies.push_back(std::make_unique<EnemyHard>(
-            spawn, hpHard, 100, 10, 160.f, 16, 100, map, textureManager, player));
-        spawn.x -= map->getWidthTile()*1.5f;
-    }
+    auto group = [&]<class Unit>(std::size_t i) {
+        const auto& stats = balance::enemies[i];
+        for (int j = 0; j < wave.count[i]; ++j) {
+            enemies.push_back(std::make_unique<Unit>(spawn,wave.hp[i],wave.hp[i],1,wave.speed,
+                stats.coins,stats.score,map,textureManager,player));
+            spawn.x -= map->getWidthTile()*stats.spacing;
+        }
+    };
+    group.template operator()<EnemyMedium>(0);
+    group.template operator()<EnemyEasy>(1);
+    group.template operator()<EnemyHard>(2);
     const auto guaranteed = std::uniform_int_distribution<std::size_t>(0,enemies.size()-1)(rng);
     std::bernoulli_distribution extra(upgrades::extraCarrierChance);
     for (std::size_t i = 0; i < enemies.size(); ++i)
@@ -68,7 +42,7 @@ void WaveManager::startNewWave() {
 
     intermission = 0;
     ++currentWaveNumber;
-    generateWave(2, 3, 1, 2, 0, 2);
+    generateWave();
 }
 
 int WaveManager::secondsUntilWave() const {
@@ -95,7 +69,7 @@ void WaveManager::update(const float& dt) {
         return !enemy->getAlive() || enemy->getFinished();
     });
     if (enemies.empty() && player->getHealth() > 0) {
-        player->reward(upgrades::waveReward,player->globals()[upgrades::Income]);
+        player->reward(balance::profile(level).waveReward,player->globals()[upgrades::Income]);
         if (!pending) intermission = breakDuration;
     }
 }

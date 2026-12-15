@@ -1,0 +1,77 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+enum class Difficulty { Easy, Medium, Hard };
+
+namespace balance {
+struct TowerStats { int price, damage, radius, delayMs; };
+inline constexpr std::array<TowerStats,3> towers{{
+    {50,3,120,425}, {125,13,176,758}, {225,7,158,200}
+}};
+inline constexpr float projectileSpeed = 700.f;
+inline constexpr double tick = 1.0/120;
+inline constexpr int breakSeconds = 30;
+struct Profile {
+    int hp, money, waveReward;
+    int lengthMin, lengthMax, sitesMin, sitesMax, turnsMin, turnsMax;
+    int count, speed, speedCap;
+    double hpScale, growth, countGrowth;
+};
+inline constexpr std::array<Profile,3> profiles{{
+    {7,520,22, 49,60,60,100,10,14, 7,140,185, 1.02,0.135,1.75},
+    {5,500,20, 41,48,48,82,6,12,   8,150,195, 1.03,0.14,1.8},
+    {4,490,18, 36,40,42,70,6,8,    8,152,205, 1.03,0.14,1.8}
+}};
+constexpr const Profile& profile(Difficulty level) { return profiles[static_cast<std::size_t>(level)]; }
+struct EnemyStats { int hp, coins, score; float spacing; };
+// Spawn order: medium, easy, hard. All move together to keep lanes separated.
+inline constexpr std::array<EnemyStats,3> enemies{{
+    {30,7,75,1.25f},{24,5,50,1.5f},{38,10,100,1.5f}
+}};
+inline constexpr double hpCurve = 0.009;
+inline constexpr int speedStep = 2;
+struct Wave {
+    std::array<int,3> count, hp;
+    float speed;
+};
+inline Wave wave(Difficulty level, int number) {
+    auto& p = profile(level);
+    const int n = number-1;
+    const int total = p.count + static_cast<int>(std::round(p.countGrowth*n));
+    const int heavy = total/4, medium = (total+1)/3;
+    Wave result{{medium,total-medium-heavy,heavy},{},static_cast<float>(std::min(p.speedCap,p.speed+n*speedStep))};
+    const double scale = p.hpScale*(1 + p.growth*n + hpCurve*n*n);
+    for (std::size_t i = 0; i < enemies.size(); ++i)
+        result.hp[i] = static_cast<int>(std::round(enemies[i].hp*scale));
+    return result;
+}
+}
+
+namespace upgrades {
+enum Kind { Damage, Speed, Range, Critical, Bounty, Heal, Discount, Income, Capacity, Count };
+struct Definition {
+    const char* name;
+    const char* icon;
+    std::array<int,3> amounts;
+    int cap;
+};
+inline constexpr int hpLimit = 20, minimumPrice = 10;
+inline constexpr int criticalMultiplier = 2;
+inline constexpr double extraCarrierChance = 0.035;
+inline constexpr std::array weights{70,25,5};
+inline constexpr std::array prices{balance::towers[0].price,balance::towers[1].price,balance::towers[2].price};
+inline constexpr std::array<Definition, Count> definitions{{
+    {"Damage",       "Projectile1", {3,5,12}, 300},
+    {"Attack speed", "TurretLVL2",  {3,6,10}, 300},
+    {"Range",        "TurretLVL1",  {5,10,15},60},
+    {"Crit chance",  "TurretLVL3",  {2,5,10}, 100},
+    {"Kill coins",   "Coin",        {5,10,20},100},
+    {"Restore HP",   "HPfull",      {1,2,3},  hpLimit},
+    {"Build cost",   "Coin",        {3,5,10}, 40},
+    {"Wave income",  "Coin",        {5,10,20},100},
+    {"Max HP",       "HPfull",      {1,2,3},  hpLimit}
+}};
+static_assert(definitions[Critical].cap <= 100);
+}

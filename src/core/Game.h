@@ -4,6 +4,7 @@
 #include <SFML/System.hpp>
 
 #include "core/State.h"
+#include "core/Display.h"
 
 class Game
 {
@@ -13,7 +14,7 @@ private:
 	sf::RenderWindow window;
 	TextureManager textureManager;
 	SoundManager soundManager;
-	sf::Image icon;
+	Display display;
     sf::Event sfEvent;
     bool waitForRelease = false;
     void dispatchEvent(sf::Event& event, bool focused);
@@ -23,14 +24,13 @@ private:
 
 	std::unique_ptr<State> activeState;
 
-	void initWindow();
-    static void fitView(sf::RenderTarget& target);
+
 	void applyTransition(Transition transition);
 	void initTextures();
 	void initSounds();
 
 public:
-	Game();
+	explicit Game(std::filesystem::path settingsFile = "display.cfg");
 
 	void updateDt();
 	void updateSFMLEvents();

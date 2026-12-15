@@ -130,7 +130,7 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
         panel(out,{x-270,124,540,270},gold);
         label(out,"Global upgrades",x,168,26,gold);
         label(out,"HP  "+std::to_string(player.getHealth())+" / "+std::to_string(player.getMaxHP())+
-              "   Max +"+std::to_string(player.getMaxHP()-initialHP),x,226,20);
+              "   Max +"+std::to_string(player.getMaxHP()-player.getStartingHP()),x,226,20);
         label(out,"Build cost  -"+std::to_string(g[Discount])+"%",x,281,20);
         label(out,"Wave income  +"+std::to_string(g[Income])+"%",x,336,20);
         return;

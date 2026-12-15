@@ -13,7 +13,7 @@ class GameState : public State
 {
     friend struct GameTests;
 private:
-    Difficulty level = Difficulty::Normal;
+    Difficulty level = Difficulty::Medium;
     std::uint32_t seed = 0;
     bool fromFile = false, debug = false, preview = true;
     sf::VertexArray arrows{sf::Triangles};
@@ -36,6 +36,8 @@ private:
     std::unique_ptr<UpgradeDraft> draft;
     bool showGlobals = false;
     bool waitForMouseUp = false;
+    double accumulated = 0;
+    void simulateFrame(double seconds);
     sf::Clock gameClock;
 	int lastHealthCheckSecond = 0;
 

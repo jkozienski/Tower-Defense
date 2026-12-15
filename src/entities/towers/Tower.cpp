@@ -48,7 +48,7 @@ void Tower::fire(const Enemy& target) {
 
     projectile.emplace(textureManager->getTexture("Projectile1"),
                        sf::Vector2f(position.x + 16.f, position.y), direction, projectileSpeed);
-    fireClock.restart();
+    cooldown = interval();
 }
 
 void Tower::updateProjectile(const float& dt) {
@@ -85,7 +85,7 @@ void Tower::checkCollisions() {
         enemy->takeHit(hitHundredths() * (crit ? upgrades::criticalMultiplier : 1));
         if (enemy->getHealth() <= 0) {
             enemy->setAlive(false);
-            soundManager->getSound("TankExplosion").play();
+            if (soundManager) soundManager->getSound("TankExplosion").play();
             player->increaseScore(enemy->getScore());
             player->reward(enemy->getCoins(),bonuses[upgrades::Bounty]);
         }
@@ -96,7 +96,8 @@ void Tower::checkCollisions() {
 void Tower::update(const float& dt)
 {
 
-    if (!projectile && fireClock.getElapsedTime().asSeconds() >= interval()) {
+    cooldown -= dt;
+    if (!projectile && cooldown <= 0.000001f) {
         if (const auto* target = detectEnemies()) fire(*target);
     }
     this->checkCollisions();

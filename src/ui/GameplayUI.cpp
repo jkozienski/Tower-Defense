@@ -140,11 +140,12 @@ void GameplayUI::updateHealth() {
 }
 
 std::unique_ptr<Tower> GameplayUI::createTower(std::size_t index) const {
-    constexpr float speed = 550.f;
+    constexpr float speed = balance::projectileSpeed;
+    const auto& spec = balance::towers.at(index);
     switch (index) {
-    case 0: return std::make_unique<TowerLow>(speed, textureManager, soundManager, waveManager, player, 3, 120, prices[0]);
-    case 1: return std::make_unique<TowerMid>(speed, textureManager, soundManager, waveManager, player, 4, 135, prices[1]);
-    case 2: return std::make_unique<TowerHigh>(speed, textureManager, soundManager, waveManager, player, 6, 180, prices[2]);
+    case 0: return std::make_unique<TowerLow>(speed, textureManager, soundManager, waveManager, player, spec.damage, spec.radius, prices[0]);
+    case 1: return std::make_unique<TowerMid>(speed, textureManager, soundManager, waveManager, player, spec.damage, spec.radius, prices[1]);
+    case 2: return std::make_unique<TowerHigh>(speed, textureManager, soundManager, waveManager, player, spec.damage, spec.radius, prices[2]);
     default: throw std::out_of_range("Unknown tower index");
     }
 }

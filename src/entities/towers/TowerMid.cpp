@@ -8,7 +8,7 @@ TowerMid::TowerMid( float shotSpeed, TextureManager* texturesIn, SoundManager* a
     sf::Color rangeColor = sf::Color::Blue;
     rangeColor.a = 32;
     this->rangeCoverage.setFillColor(rangeColor);
-    this->fireInterval = sf::milliseconds(500);
+    this->fireInterval = sf::milliseconds(balance::towers[1].delayMs);
 
 }
 
@@ -26,5 +26,5 @@ void TowerMid::displayInfo() const
 void TowerMid::updateMousePos(sf::RenderWindow* window)
 {
     this->TEMPmousePos = sf::Mouse::getPosition(*window);
-    mousePos = sf::Vector2f(TEMPmousePos);
+    mousePos = window->mapPixelToCoords(TEMPmousePos);
 }

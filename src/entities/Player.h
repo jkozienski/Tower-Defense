@@ -2,12 +2,13 @@
 #include "game/Upgrades.h"
 
 class Player {
-    int currentHP, maxHP;
+    int currentHP, maxHP, startingHP;
     int score, coins;
     int coinHundredths = 0;
     upgrades::Modifiers bonuses;
 public:
     Player(int initialHealth, int initialScore, int initialCoins);
+    int getStartingHP() const { return startingHP; }
     int getHealth() const { return currentHP; }
     int getMaxHP() const { return maxHP; }
     int getScore() const { return score; }

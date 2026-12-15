@@ -5,20 +5,22 @@
 #include <vector>
 
 class WaveManager {
+    friend struct GameTests;
     std::vector<std::unique_ptr<Enemy>> enemies;
     TextureManager* textureManager;
     Map* map;
     Player* player;
     std::mt19937 rng{std::random_device{}()};
+    Difficulty level;
     int pending = 0;
     int currentWaveNumber = 0;
-    static constexpr double breakDuration = 30.0;
+    static constexpr double breakDuration = balance::breakSeconds;
     double intermission = 0;
 
-    void generateWave(int minEasy, int maxEasy, int minMedium, int maxMedium, int minHard, int maxHard);
+    void generateWave();
 
 public:
-    WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn);
+    WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty);
 
     [[nodiscard]] bool getWaveExists() const { return !enemies.empty(); }
     [[nodiscard]] float remainingFraction() const {

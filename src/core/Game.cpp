@@ -5,28 +5,6 @@
 #include "states/OptionsState.h"
 #include "states/HighScoreState.h"
 
-void Game::fitView(sf::RenderTarget& target) {
-    const auto pixels = target.getSize();
-    if (!pixels.x || !pixels.y) return;
-    sf::View view(sf::FloatRect(0,0,1296,720));
-    const auto size = sf::Vector2f(pixels);
-    const auto scale = std::min(size.x/1296.f, size.y/720.f);
-    const auto width = 1296.f*scale/size.x, height = 720.f*scale/size.y;
-    view.setViewport({(1-width)/2, (1-height)/2, width, height});
-    target.setView(view);
-}
-
-void Game::initWindow() {
-    window.create(sf::VideoMode(1296, 720), "Tower Defense - JKozienski", sf::Style::None);
-    fitView(window);
-    if (!icon.loadFromFile("assets/textures/ui/GameIcon.png")) {
-        std::cerr << "Nie wczytano Ikony Gry\n";
-        return;
-    }
-    window.setIcon(icon.getSize().x, icon.getSize().y, icon.getPixelsPtr());
-
-}
-
 void Game::applyTransition(Transition transition) {
     switch (transition.screen) {
     case Screen::Stay:
@@ -38,7 +16,7 @@ void Game::applyTransition(Transition transition) {
         activeState = std::make_unique<GameState>(&window, &textureManager, &soundManager);
         break;
     case Screen::Options:
-        activeState = std::make_unique<OptionsState>(&window, &textureManager, &soundManager);
+        activeState = std::make_unique<OptionsState>(&window, &textureManager, &soundManager,display);
         break;
     case Screen::HighScores:
         activeState = std::make_unique<HighScoresState>(&window, &textureManager, &soundManager);
@@ -52,9 +30,6 @@ void Game::applyTransition(Transition transition) {
         return;
     }
 
-    // Gameplay timing and volume controls are frame-sensitive.
-    const bool staticScreen = transition.screen == Screen::Menu || transition.screen == Screen::HighScores;
-    window.setFramerateLimit(staticScreen ? 60 : 0);
 }
 
 void Game::initTextures()
@@ -94,9 +69,9 @@ void Game::initSounds()
     soundManager.loadSound("Cancel", "assets/sounds/retro-video-game-sfx-ouch.wav");
     soundManager.loadSound("NextWave", "assets/sounds/buttonpress.wav");
 }
-Game::Game() {
+Game::Game(std::filesystem::path file) : display(window,std::move(file)) {
     this->initSounds();
-    this->initWindow();
+    display.open();
 
     soundManager.getMusic("MainTheme").play();
     soundManager.getMusic("MainTheme").setLoop(1);
@@ -124,7 +99,7 @@ void Game::updateSFMLEvents() {
             return;
         }
 
-        if (sfEvent.type == sf::Event::Resized) fitView(window);
+        if (sfEvent.type == sf::Event::Resized) Display::fitView(window);
         dispatchEvent(sfEvent, window.hasFocus());
     }
 }

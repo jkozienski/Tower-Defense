@@ -12,6 +12,7 @@ include(CTest)
 include(cmake/SFML.cmake)
 
 add_library(TowerDefenseCore STATIC
+    src/core/Display.cpp
     src/core/Game.cpp
     src/core/State.cpp
     src/entities/Player.cpp
@@ -72,7 +73,7 @@ game_executable(TowerDefense src/main.cpp)
 
 if(BUILD_TESTING)
     game_executable(GameTests tests/GameTests.cpp)
-    foreach(scenario IN ITEMS upgrades gui routes player waves combat scores lifecycle)
+    foreach(scenario IN ITEMS display upgrades gui routes player waves combat scores lifecycle)
         add_test(NAME ${scenario} COMMAND GameTests ${scenario})
         set_tests_properties(${scenario} PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
     endforeach()

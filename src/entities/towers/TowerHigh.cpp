@@ -8,7 +8,7 @@ TowerHigh::TowerHigh( float shotSpeed, TextureManager* texturesIn, SoundManager*
     sf::Color rangeColor = sf::Color::Red;
     rangeColor.a = 32;
     this->rangeCoverage.setFillColor(rangeColor);
-    this->fireInterval = sf::milliseconds(200);
+    this->fireInterval = sf::milliseconds(balance::towers[2].delayMs);
 }
 
 TowerHigh::~TowerHigh() = default;
@@ -25,5 +25,5 @@ void TowerHigh::displayInfo() const
 void TowerHigh::updateMousePos(sf::RenderWindow* window)
 {
     this->TEMPmousePos = sf::Mouse::getPosition(*window);
-    mousePos = sf::Vector2f(TEMPmousePos);
+    mousePos = window->mapPixelToCoords(TEMPmousePos);
 }

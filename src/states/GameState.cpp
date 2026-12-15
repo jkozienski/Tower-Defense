@@ -4,7 +4,7 @@
 #include <random>
 
 namespace {
-const char* levels[] = {"Easy","Normal","Hard"};
+const char* levels[] = {"Easy","Medium","Hard"};
 }
 
 GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio) : State(renderWindow, texturesIn, audio),
@@ -19,7 +19,7 @@ GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn,
 
 	this->returnButton = std::make_unique<MenuUI>(font, sf::FloatRect(0,0,48,48), "X", 42);
 
-	this->player = std::make_unique<Player>(upgrades::initialHP, 0, 500);
+
 
     seed = std::random_device{}();
     if (const char* value = std::getenv("TD_SEED")) {
@@ -53,6 +53,26 @@ void GameState::updateKeybinds(const float&)
 
 }
 
+void GameState::simulateFrame(double seconds) {
+    // Movement, collisions and attack cooldowns share one clock at every render rate.
+    if (draft->active()) return;
+    accumulated += seconds;
+    constexpr float step = static_cast<float>(balance::tick);
+    while (accumulated + 1e-9 >= balance::tick && player->getHealth() > 0) {
+        accumulated -= balance::tick;
+        waveManager->update(step);
+        if (waveManager->choices()) {
+            gameplayUI->pausePurchase();
+            showGlobals = false;
+            draft->prepare();
+            accumulated = 0;
+            break;
+        }
+        for (const auto& tower : towers) tower->update(step);
+    }
+    if (player->getHealth() <= 0) accumulated = 0;
+}
+
 void GameState::update(const float& dt)
 {
 	this->updateMousePos();
@@ -78,18 +98,12 @@ void GameState::update(const float& dt)
         return;
     }
     const int previousWave = waveManager->getWaveNumber();
-    waveManager->update(dt);
+    simulateFrame(dt);
     if (waveManager->getWaveNumber() != previousWave) soundManager->getSound("NextWave").play();
 
-    if (waveManager->choices() && !draft->active()) {
-        gameplayUI->pausePurchase();
-        showGlobals = false;
-        draft->prepare();
-    }
     if (waitForMouseUp && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) waitForMouseUp = false;
     gameplayUI->pollInput(inputEnabled && !draft->active() && !waitForMouseUp);
     for (const auto& tower : towers) {
-        if (!draft->active()) tower->update(dt);
         tower->handleMouseInteraction(mousePos);
     }
     gameplayUI->update(towers);
@@ -167,7 +181,9 @@ void GameState::regenerate(const MapGenerationConfig& config, const std::string&
 
 void GameState::begin() {
     if (!preview || !map) return;
-    waveManager = std::make_unique<WaveManager>(map.get(),player.get(),textureManager);
+    const auto& profile = balance::profile(level);
+    player = std::make_unique<Player>(profile.hp,0,profile.money);
+    waveManager = std::make_unique<WaveManager>(map.get(),player.get(),textureManager,level);
     gameplayUI = std::make_unique<GameplayUI>(window,textureManager,soundManager,waveManager.get(),player.get(),map.get());
     draft = std::make_unique<UpgradeDraft>(*player,*waveManager,towers);
     preview = false;

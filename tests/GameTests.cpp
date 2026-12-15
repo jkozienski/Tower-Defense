@@ -38,13 +38,102 @@ void testPlayer() {
 }
 
 struct GameTests {
-    Game game;
+    Game game{std::filesystem::path{}};
 
     GameState& start() {
         game.applyTransition({Screen::Gameplay});
         auto& play = dynamic_cast<GameState&>(*game.activeState);
         play.begin();
         return play;
+    }
+
+    void simulate() {
+        for (int level = 0; level < 3; ++level) {
+            for (int strategy = 0; strategy < 5; ++strategy) {
+                int cleared = 0, first = 0, fifth = 0, tenth = 0, last = 0, final = 0;
+                constexpr int samples = 12;
+                double exposure = 0;
+                for (unsigned seed = 0; seed < samples; ++seed) {
+                    GameState play(&game.window,&game.textureManager,&game.soundManager);
+                    play.level = static_cast<Difficulty>(level);
+                    play.regenerate(MapGenerationConfig::preset(play.level,seed));
+                    CHECK(!play.fromFile);
+                    play.begin();
+                    auto& w = *play.waveManager;
+                    auto& p = *play.player;
+                    auto& ui = *play.gameplayUI;
+                    w.rng.seed(1000+seed);
+                    play.draft->rng.seed(2000+seed);
+                    for (int wave = 1; wave <= 20; ++wave) {
+                        ui.updateCoinAmount();
+                        // Buy at the unoccupied cell covering the most path centers.
+                        for (;;) {
+                            const auto id = strategy >= 3 ? play.towers.size()%3 : static_cast<std::size_t>(strategy);
+                            if (ui.prices[id] > p.getCoins()) break;
+                            auto tower = ui.createTower(id);
+                            tower->soundManager = nullptr;
+                            int best = 0;
+                            sf::Vector2f spot;
+                            for (int y = 1; y <= 9; ++y) for (int x = 1; x <= 25; ++x) {
+                                if (play.map->getGrid()[y][x] != '.') continue;
+                                sf::Vector2f pos(static_cast<float>(x*48),static_cast<float>(y*48));
+                                if (std::any_of(play.towers.begin(),play.towers.end(),
+                                    [&](auto& t){ return t->position == pos; })) continue;
+                                int hits = 0;
+                                for (auto pt : play.map->waypoints()) {
+                                    auto d = pt-pos-sf::Vector2f(24,24);
+                                    hits += d.x*d.x+d.y*d.y <= tower->radius()*tower->radius();
+                                }
+                                if (hits > best) { best = hits; spot = pos; }
+                            }
+                            if (!best) break;
+                            if (play.towers.empty()) {
+                                // Measure the first creep's time in range on the actual polyline.
+                                auto& points = play.map->waypoints();
+                                for (std::size_t j = 1; j < points.size(); ++j) {
+                                    for (int pixel = 0; pixel < 48; ++pixel) {
+                                        auto pos = points[j-1]+(points[j]-points[j-1])*(static_cast<float>(pixel)/48);
+                                        auto d = pos-spot-sf::Vector2f(24,24);
+                                        if (d.x*d.x+d.y*d.y <= tower->radius()*tower->radius())
+                                            exposure += 1.0/balance::profile(play.level).speed;
+                                    }
+                                }
+                            }
+                            tower->setPosition(spot.x,spot.y);
+                            p.decreaseCoins(ui.prices[id]);
+                            play.towers.push_back(std::move(tower));
+                        }
+                        w.startNewWave();
+                        constexpr float tick = static_cast<float>(balance::tick);
+                        int steps = 0;
+                        while (w.getWaveExists() && p.getHealth()) {
+                            CHECK(++steps < 120*90);
+                            w.update(tick);
+                            for (auto& t : play.towers) t->update(tick);
+                        }
+                        if (!p.getHealth()) break;
+                        ++cleared;
+                        first += wave == 1;
+                        fifth += wave == 5;
+                        tenth += wave == 10;
+                        last += wave == 15;
+                        final += wave == 20;
+                        if (strategy == 4) while (w.choices()) w.resolveChoice();
+                        play.draft->prepare();
+                        while (play.draft->active()) {
+                            CHECK(play.draft->choose(0));
+                            if (play.draft->selected()) {
+                                for (auto& t : play.towers) if (play.draft->assign(*t)) break;
+                                CHECK(!play.draft->selected());
+                            }
+                        }
+                        for (auto& t : play.towers) t->update(30.f);
+                    }
+                }
+                std::cout << level << " " << strategy << " | " << first << " " << fifth << " " << tenth << " " << last << " " << final
+                          << " avg " << static_cast<double>(cleared)/samples << " exposure " << exposure/samples << std::endl;
+            }
+        }
     }
 
     void routes() {
@@ -109,10 +198,11 @@ struct GameTests {
         auto click = [&](int x) {
             sf::Event e{};
             e.type = sf::Event::MouseButtonPressed;
-            e.mouseButton = {sf::Mouse::Left,x,610};
+            const auto pixel = game.window.mapCoordsToPixel(sf::Vector2f(sf::Vector2i(x,610)));
+            e.mouseButton = {sf::Mouse::Left,pixel.x,pixel.y};
             play.handleInput(e);
         };
-        auto config = MapGenerationConfig::preset(Difficulty::Normal,42);
+        auto config = MapGenerationConfig::preset(Difficulty::Medium,42);
         config.attempts = 0;
         play.regenerate(config,"assets/maps/missing.txt");
         click(1000);
@@ -121,7 +211,7 @@ struct GameTests {
         play.regenerate(config);
         CHECK(play.fromFile && play.map->getPathDistance() == 32);
         click(700);
-        CHECK(play.seed == 43 && !play.fromFile && play.level == Difficulty::Normal);
+        CHECK(play.seed == 43 && !play.fromFile && play.level == Difficulty::Medium);
         click(150);
         CHECK(play.level == Difficulty::Hard && play.preview && !play.gameplayUI);
         sf::Event key{};
@@ -179,10 +269,37 @@ struct GameTests {
         CHECK(enemy.getPosition()+offset == (points[12]+points[13])/2.f);
         enemy.update(50);
         enemy.update(50);
-        CHECK(enemy.getFinished() && enemy.getPathProgress() == 1 && play.player->getHealth() == 4);
+        CHECK(enemy.getFinished() && enemy.getPathProgress() == 1 && play.player->getHealth() == 3);
+    }
+
+    void frameRates() {
+        std::vector<int> reference;
+        for (int fps : {30,60,120,144,165,240,500}) {
+            game.applyTransition({Screen::Gameplay});
+            auto& play = dynamic_cast<GameState&>(*game.activeState);
+            play.regenerate(MapGenerationConfig::preset(play.level,42));
+            play.begin();
+            auto& w = *play.waveManager;
+            w.rng.seed(99);
+            auto t = play.gameplayUI->createTower(1);
+            t->soundManager = nullptr;
+            auto pos = play.map->waypoints()[2] + sf::Vector2f(-24,-72);
+            t->setPosition(pos.x,pos.y);
+            play.towers.push_back(std::move(t));
+            w.startNewWave();
+            for (int frame = 0; frame < 5*fps; ++frame) play.simulateFrame(1.0/fps);
+            std::vector<int> result{play.player->getCoins(),play.player->getScore()};
+            for (const auto& enemy : w.getEnemies()) {
+                result.push_back(enemy->getHealth());
+                result.push_back(static_cast<int>(enemy->getRemainingDistance()*100));
+            }
+            if (reference.empty()) reference = result;
+            CHECK(result == reference);
+        }
     }
 
     void waves() {
+        frameRates();
         auto& play = start();
         auto& manager = *play.waveManager;
         CHECK(play.map->getPathDistance() >= 41 && play.map->getPathDistance() <= 48);
@@ -202,14 +319,13 @@ struct GameTests {
                 CHECK(type >= previous);
                 previous = type;
                 ++counts[type];
-                constexpr int hp[]{30, 25, 38};
-                CHECK(enemy->getHealth() == hp[type] + (n % 3 == 0 ? n * 6 / 5 : 0));
-                CHECK(enemy->getSpeed() == 160.f);
+                const auto spec = balance::wave(play.level,n);
+                CHECK(enemy->getHealth() == spec.hp[type]);
+                CHECK(enemy->getSpeed() == spec.speed);
+                if (n > 1) CHECK(spec.hp[type] >= balance::wave(play.level,n-1).hp[type]);
                 enemy->setAlive(false);
             }
-            CHECK(counts[0] >= n + 1 && counts[0] <= n + 2);
-            CHECK(counts[1] >= n + 2 && counts[1] <= n + 3);
-            CHECK(counts[2] >= n && counts[2] <= n + 2);
+            CHECK(std::equal(counts,counts+3,balance::wave(play.level,n).count.begin()));
             manager.update(0.f);
             CHECK(!manager.getWaveExists() && enemies.empty());
         }
@@ -228,7 +344,7 @@ struct GameTests {
         fresh.gameplayUI->update(fresh.towers);
         CHECK(fresh.gameplayUI->timeFill.getScale().x == 0.5f);
         const auto track = fresh.gameplayUI->timeTrack.getGlobalBounds();
-        CHECK(track.left + track.width/2 == static_cast<float>(game.window.getSize().x)/2);
+        CHECK(track.left + track.width/2 == static_cast<float>(game.window.getView().getSize().x)/2);
         CHECK(fresh.gameplayUI->countdown.getPosition().x == track.left + track.width/2);
         fresh.gameplayUI->mouseLeftPressed = true;
         fresh.gameplayUI->mouseRightPressed = true;
@@ -278,7 +394,7 @@ struct GameTests {
             CHECK(towers.back()->getTowerCost() == prices[i]);
         }
         click(ui.menuTowers[2].getPosition() + sf::Vector2f(5, 5));
-        CHECK(!ui.selection && play.player->getCoins() == 100);
+        CHECK(!ui.selection && play.player->getCoins() == balance::profile(play.level).money - 400);
     }
 
     void combat() {
@@ -306,7 +422,7 @@ struct GameTests {
         first.setHealth(30);
         sf::Vector2f queued(-500,0);
         for (auto& enemy : enemies) enemy->setPosition(queued);
-        constexpr int ranges[]{120, 135, 180}, damage[]{3, 4, 6}, intervals[]{600, 500, 200};
+        constexpr int ranges[]{120, 176, 158}, damage[]{3, 13, 7}, intervals[]{425, 758, 200};
         for (std::size_t i = 0; i < 3; ++i) {
             auto& tower = *play.towers[i];
             tower.handleMouseInteraction(tower.position + sf::Vector2f(5,5));
@@ -345,7 +461,7 @@ struct GameTests {
         auto hit = tower.projectile->getPosition();
         first.setPosition(hit);
         tower.checkCollisions();
-        CHECK(!first.getAlive() && play.player->getScore() == 75 && play.player->getCoins() == 109);
+        CHECK(!first.getAlive() && play.player->getScore() == 75 && play.player->getCoins() == 107);
         manager.update(0.f);
         CHECK(!enemies.empty() && enemies.front().get() == second);
     }
@@ -436,21 +552,22 @@ struct GameTests {
             tower.checkCollisions();
             CHECK(!u.getAlive());
         }
-        CHECK(p.getCoins() == 121);
+        CHECK(p.getCoins() == 116);
         w.update(0);
         CHECK(!w.choices() && w.getWaveExists());
         units.front()->setCarrier(true);
         units.front()->update(100);
         for (auto& u : units) u->setAlive(false);
         play.setInputEnabled(false);
-        play.update(0);
-        CHECK(w.choices() == 2 && p.getCoins() == 143);
+        play.update(0.01f);
+        CHECK(w.choices() == 2 && p.getCoins() == 138);
         CHECK(play.draft->cards().size() == 3);
         capture("upgrade-cards");
         auto click = [&](int x, int y) {
             sf::Event e{};
             e.type = sf::Event::MouseButtonPressed;
-            e.mouseButton = {sf::Mouse::Left,x,y};
+            const auto pixel = game.window.mapCoordsToPixel(sf::Vector2f(sf::Vector2i(x,y)));
+            e.mouseButton = {sf::Mouse::Left,pixel.x,pixel.y};
             play.handleInput(e);
         };
         while (w.choices()) {
@@ -477,7 +594,7 @@ struct GameTests {
         capture("upgrade-stats");
         while (p.apply({Capacity,2})) {}
         while (p.apply({Discount,2})) {}
-        CHECK(p.getMaxHP() == hpLimit && p.price(50) == minimumPrice);
+        CHECK(p.getMaxHP() == hpLimit && p.price(50) == 30 && p.price(1) == minimumPrice);
         p.decreaseHealth(3);
         ui.update(play.towers);
         CHECK(ui.healthSprites.size() == hpLimit);
@@ -489,8 +606,96 @@ struct GameTests {
         play.showGlobals = true;
         capture("upgrade-globals");
         auto& fresh = start();
-        CHECK(fresh.player->getMaxHP() == initialHP && fresh.player->getHealth() == initialHP);
+        CHECK(fresh.player->getMaxHP() == balance::profiles[1].hp && fresh.player->getHealth() == balance::profiles[1].hp);
         CHECK(fresh.player->price(50) == 50 && fresh.waveManager->choices() == 0);
+    }
+
+    void displayTest() {
+        auto& display = game.display;
+        const auto native = sf::VideoMode::getDesktopMode();
+        const auto file = fs::current_path()/("display-test-"+std::to_string(
+            std::chrono::steady_clock::now().time_since_epoch().count())+".cfg");
+        CHECK(!fs::exists(file));
+        display.file = file;
+        game.applyTransition({Screen::Options});
+        auto& menu = dynamic_cast<OptionsState&>(*game.activeState);
+        auto checkWindow = [&](DisplayMode mode) {
+            CHECK(display.settings().mode == mode && game.window.isOpen());
+            auto size = game.window.getSize();
+            std::cout << "mode " << static_cast<int>(mode) << " " << size.x << "x" << size.y << std::endl;
+            CHECK(size.x == display.settings().resolution.width && size.y == display.settings().resolution.height);
+            CHECK(game.window.getView().getSize() == sf::Vector2f(1296,720));
+            auto pixel = game.window.mapCoordsToPixel({700,620});
+            CHECK(menu.controls[16].contains(game.window.mapPixelToCoords(pixel)));
+            game.render();
+        };
+        checkWindow(DisplayMode::Borderless);
+        CHECK(game.window.getSize() == sf::Vector2u(native.width,native.height));
+        menu.change(1,-1);
+        menu.change(3,1);
+        menu.change(4,1);
+        menu.activate({700,620});
+        CHECK(display.confirming() && !fs::exists(file));
+        CHECK(display.secondsLeft() > 0 && display.secondsLeft() <= 15);
+        checkWindow(DisplayMode::Windowed);
+        menu.activate({430,400});
+        CHECK(!display.confirming() && fs::exists(file));
+        const auto kept = display.settings();
+        CHECK(kept.limit == 30 && kept.vsync);
+        CHECK(Display(game.window,file).confirmed == kept);
+        if (display.resolutions().size() > 1) {
+            menu.change(2,1);
+            menu.activate({700,620});
+            CHECK(display.confirming() && display.settings().resolution != kept.resolution);
+            checkWindow(DisplayMode::Windowed);
+            CHECK(Display(game.window,file).confirmed == kept);
+            sf::Clock wait;
+            while (display.confirming() && wait.getElapsedTime().asSeconds() < 18) {
+                sf::Event e{};
+                while (game.window.pollEvent(e)) {}
+                menu.setInputEnabled(false);
+                menu.update(0.f);
+                game.render();
+                sf::sleep(sf::milliseconds(80));
+            }
+            CHECK(wait.getElapsedTime().asSeconds() >= 14.8f);
+            CHECK(!display.confirming() && display.settings() == kept);
+            checkWindow(DisplayMode::Windowed);
+        }
+        menu.activate({200,620});
+        CHECK(menu.draft == display.defaults());
+        menu.change(1,1);
+        menu.activate({700,620});
+        CHECK(display.confirming());
+        checkWindow(DisplayMode::Fullscreen);
+        menu.activate({850,400});
+        const auto& modes = display.resolutions();
+        auto smaller = std::find_if(modes.begin(),modes.end(),[&](sf::VideoMode mode) {
+            return mode.width < native.width && mode.height < native.height && mode.width*9 == mode.height*16;
+        });
+        if (smaller != modes.end()) {
+            menu.draft = {DisplayMode::Fullscreen,*smaller,false,60};
+            menu.activate({700,620});
+            CHECK(display.confirming() && sf::VideoMode::getDesktopMode() == *smaller);
+            checkWindow(DisplayMode::Fullscreen);
+            menu.activate({850,400});
+            CHECK(sf::VideoMode::getDesktopMode() == native);
+        }
+        CHECK(display.settings() == kept);
+        checkWindow(DisplayMode::Windowed);
+        menu.activate({200,620});
+        menu.activate({700,620});
+        menu.activate({430,400});
+        checkWindow(DisplayMode::Borderless);
+        for (unsigned limit : Display::limits) {
+            menu.change(4,1);
+            menu.activate({700,620});
+            CHECK(!display.confirming() && display.settings().limit == limit);
+        }
+        CHECK(Display(game.window,file).confirmed == display.defaults());
+        std::ofstream(file) << "9 0 0 1 77";
+        CHECK(Display(game.window,file).confirmed == display.defaults());
+        fs::remove(file);
     }
 
     void gui() {
@@ -504,7 +709,7 @@ struct GameTests {
         };
         for (auto size : {sf::Vector2u(1024,768), sf::Vector2u(1920,1080), sf::Vector2u(1296,720)}) {
             CHECK(target.create(size.x,size.y));
-            Game::fitView(target);
+            Display::fitView(target);
             game.applyTransition({Screen::Gameplay});
             auto& play = dynamic_cast<GameState&>(*game.activeState);
             for (auto* control : {&play.difficulty,&play.reroll,&play.startButton,&play.back}) {
@@ -527,7 +732,8 @@ struct GameTests {
             CHECK(!play.startButton.contains(mapped({1090,600})));
             sf::Event back{};
             back.type = sf::Event::MouseButtonPressed;
-            back.mouseButton = {sf::Mouse::Left,1100,670};
+            const auto pixel = game.window.mapCoordsToPixel(sf::Vector2f(sf::Vector2i(1100,670)));
+            back.mouseButton = {sf::Mouse::Left,pixel.x,pixel.y};
             play.handleInput(back);
             CHECK(play.transition().screen == Screen::Menu);
             game.applyTransition(play.transition());
@@ -546,9 +752,9 @@ struct GameTests {
         choose(490,Screen::Options);
         game.applyTransition(game.activeState->transition());
         auto& options = dynamic_cast<OptionsState&>(*game.activeState);
-        CHECK(options.volumeDownButton->contains({388,240}));
-        CHECK(options.volumeUpButton->contains({465,240}));
-        CHECK(options.returnButton->contains({1100,625}));
+        CHECK(options.controls[0].contains({525,151}));
+        CHECK(options.controls[2].contains({1140,151}));
+        CHECK(options.controls[17].contains({1100,625}));
         capture("options");
         game.applyTransition({Screen::HighScores});
         CHECK(dynamic_cast<HighScoresState&>(*game.activeState).returnButton->contains({1100,625}));
@@ -563,7 +769,7 @@ struct GameTests {
     void lifecycle() {
         for (int i = 0; i < 3; ++i) {
             auto& play = start();
-            CHECK(play.player->getHealth() == upgrades::initialHP && play.towers.empty());
+            CHECK(play.player->getHealth() == balance::profiles[1].hp && play.towers.empty());
             play.waveManager->startNewWave();
             game.render();
             CHECK(!play.checkForDefeat(1));
@@ -595,7 +801,9 @@ int main(int argc, char** argv) try {
         return 0;
     }
     GameTests tests;
-    if (scenario == "upgrades") tests.upgradesTest();
+    if (scenario == "display") tests.displayTest();
+    else if (scenario == "simulate") tests.simulate();
+    else if (scenario == "upgrades") tests.upgradesTest();
     else if (scenario == "gui") tests.gui();
     else if (scenario == "routes") tests.routes();
     else if (scenario == "waves") tests.waves();
