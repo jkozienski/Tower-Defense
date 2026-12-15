@@ -8,6 +8,7 @@ EnemyMedium::EnemyMedium(const sf::Vector2f& startPos, int initialHealth, int he
     this->shape.setPosition(startPos);
     this->shape.setFillColor(sf::Color::Yellow);
     this->sprite.setTexture(this->textureManager->getTexture("TankMedium"));
+    alignSprite();
 
 }
 

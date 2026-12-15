@@ -25,6 +25,11 @@ private:
     int displayedCoins = -1;
     int displayedHealth = -1;
     int displayedWave = -1;
+    int displayedSeconds = 0;
+    sf::Text countdown;
+    sf::VertexArray hourglass{sf::Quads};
+    sf::RectangleShape timeTrack{{246.f, 12.f}};
+    sf::RectangleShape timeFill{{240.f, 6.f}};
     int displayedScore = -1;
     sf::Text playerCoinsText;
     sf::Text coinAmount;
@@ -45,7 +50,8 @@ private:
     sf::Vector2i TEMPmousePos;
     sf::Vector2f mousePos;
     bool mouseLeftPressedLastFrame = false;
-    bool mouseLeftPressed = false;
+    // The preview confirmation may still be held over the wave button.
+    bool mouseLeftPressed = true;
     bool mouseRightPressedLastFrame = false;
     bool mouseRightPressed = false;
 
@@ -81,7 +87,7 @@ public:
     bool turretSelected() const;
     void checkWaveButton();
 
-    void pollInput();
+    void pollInput(bool enabled);
     [[nodiscard]] sf::Vector2f cursorPosition() const { return mousePos; }
     void update(std::vector<std::unique_ptr<Tower>>& towers);
     void renderOverlay(sf::RenderTarget* target);

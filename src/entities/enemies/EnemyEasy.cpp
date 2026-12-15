@@ -7,6 +7,7 @@ EnemyEasy::EnemyEasy(const sf::Vector2f& startPos, int initialHealth, int health
     this->shape.setPosition(startPos);
     this->shape.setFillColor(sf::Color::Green);
     this->sprite.setTexture(this->textureManager->getTexture("TankEasy"));
+    alignSprite();
 }
 
 void EnemyEasy::update(const float& dt) {

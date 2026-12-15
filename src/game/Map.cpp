@@ -1,26 +1,31 @@
 #include <stdexcept>
 #include "game/Map.h"
 
-Map::Map(const std::string& filename, float tileWidth, float tileHeight, TextureManager* texturesIn)
-    : pathTexture(texturesIn->getTexture("PathTile")), widthTile(tileWidth), heightTile(tileHeight) {
+namespace {
+Route loadRoute(const std::string& filename) {
     std::ifstream input(filename);
     if (!input) throw std::runtime_error("Cannot open map: " + filename);
+    return MapGenerator::read(input);
+}
+}
 
+Map::Map(const std::string& filename, float tw, float th, TextureManager* textures)
+    : Map(loadRoute(filename),tw,th,textures) {}
+
+Map::Map(Route route, float tw, float th, TextureManager* textures)
+    : grid(std::move(route.grid)), pathTexture(textures->getTexture("PathTile")), widthTile(tw), heightTile(th) {
+    if (tw <= 0 || th <= 0 || route.cells.size() < 2) throw std::runtime_error("Invalid map");
+    pathDistance = static_cast<int>(route.cells.size()) - 1;
     const sf::Vector2f size(pathTexture.getSize());
-    std::string line;
-    while (std::getline(input, line)) {
-        const float y = static_cast<float>(grid.size()) * heightTile;
-        grid.emplace_back(line.begin(), line.end());
-        for (std::size_t column = 0; column < line.size(); ++column) {
-            if (line[column] != 'T') continue;
-            ++pathDistance;
-            const float x = static_cast<float>(column) * widthTile;
-            if (x >= 1248.f) continue; // Preserve the original visible path boundary.
-            path.append(sf::Vertex({x, y}, {0.f, 0.f}));
-            path.append(sf::Vertex({x + size.x, y}, {size.x, 0.f}));
-            path.append(sf::Vertex({x + size.x, y + size.y}, {size.x, size.y}));
-            path.append(sf::Vertex({x, y + size.y}, {0.f, size.y}));
-        }
+    for (auto cell : route.cells) {
+        const auto center = getTilePosition(static_cast<float>(cell.x),static_cast<float>(cell.y));
+        distances.push_back(points.empty() ? 0.0 : distances.back() + (points.back().x == center.x ? th : tw));
+        points.push_back(center);
+        float x = center.x - tw/2, y = center.y - th/2;
+        path.append(sf::Vertex({x,y},{0,0}));
+        path.append(sf::Vertex({x+tw,y},{size.x,0}));
+        path.append(sf::Vertex({x+tw,y+th},size));
+        path.append(sf::Vertex({x,y+th},{0,size.y}));
     }
 }
 
@@ -47,38 +52,16 @@ const float& Map::getHeightTile() const
 
 float Map::getHeightMap() const
 {
-    return this->heightTile*15;
+    return this->heightTile * static_cast<float>(getSize().y);
 }
 float Map::getWidthMap() const
 {
-    return this->widthTile*28;
+    return this->widthTile * static_cast<float>(getSize().x);
 }
 
-sf::Vector2f Map::getEndTilePosition() const
-{
-   for (std::size_t y = 0; y < grid.size(); ++y) {
-        for (std::size_t x = 0; x < grid[y].size(); ++x) {
-            if (grid[y][x] == 'E') {
-                return sf::Vector2f(static_cast<float>(x) * this->widthTile, static_cast<float>(y) * this->heightTile);
-            }
-        }
-    }
-    return sf::Vector2f(-1, -1);
+sf::Vector2f Map::getEndTilePosition() const { return points.back(); }
+sf::Vector2f Map::getPathTile() const { return points.front(); }
 
-}
-
-sf::Vector2f Map::getPathTile() const
-{
-    for (std::size_t y = 0; y < grid.size(); ++y) {
-        for (std::size_t x = 0; x < grid[y].size(); ++x) {
-            if (grid[y][x] == 'T') {
-                return sf::Vector2f(static_cast<float>(x) * this->widthTile, static_cast<float>(y) * this->heightTile);
-            }
-        }
-    }
-    return sf::Vector2f(-1, -1);
-
-}
 const int& Map::getPathDistance() const {
     return this->pathDistance;
 }

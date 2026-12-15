@@ -1,20 +1,36 @@
 #include "states/GameState.h"
+#include <charconv>
+#include <cstdlib>
+#include <random>
 
-GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio) : State(renderWindow, texturesIn, audio) {
+namespace {
+const char* levels[] = {"Easy","Normal","Hard"};
+}
+
+GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio) : State(renderWindow, texturesIn, audio),
+      difficulty(font,{20,572,508,68},"",32),
+      reroll(font,{548,572,390,68},"Reroll Map",36),
+      startButton(font,{965,572,300,68},"Start",44,sf::Color::Yellow),
+      back(font,{1005,642,220,44},"Return",32),
+      previewHint("",font,18) {
+    previewHint.setPosition(42,652);
+    previewHint.setFillColor(sf::Color::Black);
     prepareBackground("GameStateBG");
 
-	this->returnButton = std::make_unique<MenuUI>(font, sf::Vector2f(1, 1), sf::Vector2f(5.f, -2.f),
-		sf::Color::Red, "X");
+	this->returnButton = std::make_unique<MenuUI>(font, sf::FloatRect(0,0,48,48), "X", 42);
 
 	this->player = std::make_unique<Player>(10, 0, 500);
 
-	this->map = std::make_unique<Map>("assets/maps/map.txt",48.f,48.f,this->textureManager);
-
-	this->waveManager = std::make_unique<WaveManager>(map.get(), player.get(), textureManager);
-
-	this->gameplayUI = std::make_unique<GameplayUI>(this->window, this->textureManager,this->soundManager,waveManager.get(), player.get(), map.get());
-
-	gameClock.restart();
+    seed = std::random_device{}();
+    if (const char* value = std::getenv("TD_SEED")) {
+        const auto end = value + std::char_traits<char>::length(value);
+        std::uint32_t requested{};
+        auto parsed = std::from_chars(value,end,requested);
+        if (parsed.ec != std::errc{} || parsed.ptr != end)
+            std::cerr << "Invalid TD_SEED, using " << seed << '\n';
+        else seed = requested;
+    }
+    regenerate(MapGenerationConfig::preset(level,seed));
 
 	this->soundManager->getMusic("MainTheme").stop();
 
@@ -42,29 +58,35 @@ void GameState::update(const float& dt)
 	this->updateMousePos();
 	this->updateKeybinds(dt);
 
-	returnButton->update(this->mousePos);
-	if (returnButton->isPressed()) {
+	if (!preview) returnButton->update(this->mousePos);
+	if (!preview && returnButton->isPressed()) {
 		this->soundManager->getSound("ButtonClick").play();
 
 		next = {Screen::Menu};
 	}
 
 
-	this->waveManager->update(dt);
-	for (auto& enemy : this->waveManager->getEnemies()) {
-		enemy->handleMouseInteraction(this->mousePos);
+    if (preview) {
+        difficulty.update(mousePos);
+        reroll.update(mousePos);
+        startButton.update(mousePos);
+        back.update(mousePos);
+        if (next.screen == Screen::Menu) {
+            soundManager->getMusic("GameplayTheme").stop();
+            soundManager->getMusic("MainTheme").play();
+        }
+        return;
+    }
+    const int previousWave = waveManager->getWaveNumber();
+    waveManager->update(dt);
+    if (waveManager->getWaveNumber() != previousWave) soundManager->getSound("NextWave").play();
 
-	}
-
-	gameplayUI->pollInput();
-	// Existing towers act before placement so a purchase cannot toggle its range.
-	for (const auto& tower : towers) {
-		tower->update(dt);
-		if (gameplayUI->turretSelected()) {
-			tower->handleMouseInteraction(gameplayUI->cursorPosition());
-		}
-	}
-	gameplayUI->update(towers);
+    gameplayUI->pollInput(inputEnabled);
+    for (const auto& tower : towers) {
+        tower->update(dt);
+        tower->handleMouseInteraction(mousePos);
+    }
+    gameplayUI->update(towers);
 
 	const auto elapsedSeconds = static_cast<int>(gameClock.getElapsedTime().asMicroseconds() / 1'000'000);
 	if (checkForDefeat(elapsedSeconds)) {
@@ -89,14 +111,105 @@ void GameState::render(sf::RenderTarget* target)
 
 
 	target->draw(background);
-	returnButton->render(target);
-	this->map->render(this->window);
+	if (!preview) returnButton->render(target);
+	if (map) map->render(target);
+    if (debug && map) {
+        target->draw(arrows);
+        target->draw(diagnostics);
+    }
+    if (preview) {
+        drawPreview(*target);
+        return;
+    }
 
-	this->waveManager->render(this->window);
+	this->waveManager->render(target);
 
 	gameplayUI->render(target);
 	for (const auto& tower : towers) {
 		tower->render(target);
 	}
-	gameplayUI->renderOverlay(target);
+    for (const auto& enemy : waveManager->getEnemies()) enemy->drawHealthOnHover(*target, mousePos);
+    gameplayUI->renderOverlay(target);
+}
+
+void GameState::regenerate(const MapGenerationConfig& config, const std::string& fallback) {
+    if (!preview) return;
+    difficulty.setLabel(std::string("Difficulty: ") + levels[static_cast<int>(level)]);
+    seed = config.seed;
+    auto route = MapGenerator::generate(config);
+    fromFile = !route;
+    if (fromFile) {
+        std::cerr << "Generation failed for seed " << seed << ", loading " << fallback << '\n';
+        try {
+            map = std::make_unique<Map>(fallback,48.f,48.f,textureManager);
+            if (map->getSize() != sf::Vector2i(28,15)) throw std::runtime_error("Expected 28 x 15 map");
+        } catch (const std::runtime_error& error) {
+            std::cerr << error.what() << '\n';
+            map.reset();
+            startButton.setEnabled(false);
+            previewHint.setString("Map unavailable. Reroll or return to menu.");
+            return;
+        }
+    } else {
+        map = std::make_unique<Map>(std::move(*route),48.f,48.f,textureManager);
+    }
+    startButton.setEnabled(true);
+    previewHint.setString("F3  -  Route and seed");
+    buildOverlay();
+}
+
+void GameState::begin() {
+    if (!preview || !map) return;
+    waveManager = std::make_unique<WaveManager>(map.get(),player.get(),textureManager);
+    gameplayUI = std::make_unique<GameplayUI>(window,textureManager,soundManager,waveManager.get(),player.get(),map.get());
+    preview = false;
+    gameClock.restart();
+}
+
+void GameState::handleInput(sf::Event& e) {
+    if (e.type == sf::Event::KeyReleased && e.key.code == sf::Keyboard::F3) debug = !debug;
+    if (!preview || e.type != sf::Event::MouseButtonPressed || e.mouseButton.button != sf::Mouse::Left) return;
+    const auto pos = window->mapPixelToCoords({e.mouseButton.x,e.mouseButton.y});
+    if (back.contains(pos)) {
+        next = {Screen::Menu};
+    } else if (difficulty.contains(pos)) {
+        level = static_cast<Difficulty>((static_cast<int>(level)+1)%3);
+        regenerate(MapGenerationConfig::preset(level,seed));
+    } else if (reroll.contains(pos)) {
+        regenerate(MapGenerationConfig::preset(level,seed+1));
+    } else if (startButton.contains(pos)) begin();
+    else return;
+    soundManager->getSound("ButtonClick").play();
+}
+
+void GameState::drawPreview(sf::RenderTarget& target) const {
+    // GameStateBG already includes the wooden HUD panel.
+    difficulty.render(&target);
+    reroll.render(&target);
+    startButton.render(&target);
+    back.render(&target);
+    target.draw(previewHint);
+}
+
+void GameState::buildOverlay() {
+    const auto source = fromFile ? std::string("map.txt") : "Seed " + std::to_string(seed);
+    diagnostics = sf::Text(source + "   " + levels[static_cast<int>(level)],font,22);
+    diagnostics.setOutlineThickness(2);
+    diagnostics.setOutlineColor(sf::Color::Black);
+    diagnostics.setPosition(80,7);
+    arrows.clear();
+    const auto& points = map->waypoints();
+    auto vertex = [&](sf::Vector2f v) { arrows.append(sf::Vertex(v,sf::Color::Yellow)); };
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        auto p = points[i];
+        vertex(p+sf::Vector2f(-4,3));
+        vertex(p+sf::Vector2f(4,3));
+        vertex(p+sf::Vector2f(0,-4));
+        if (i+1 == points.size()) break;
+        const auto d = points[i+1]-p;
+        const sf::Vector2f side(-d.y/10,d.x/10);
+        vertex(p+d*0.68f);
+        vertex(p+d*0.36f+side);
+        vertex(p+d*0.36f-side);
+    }
 }

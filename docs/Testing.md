@@ -7,10 +7,41 @@ Build and run from the project root in PowerShell. Repeat with Debug in both com
 ctest --test-dir build/Release --output-on-failure
 ```
 
-The player unit test runs without opening a window. The four game integration tests
+The player unit test runs without opening a window. The six game integration tests
 require a desktop with OpenGL and audio. They open windows briefly. Leave input
 idle during the run. The scores test uses a new directory inside the build tree.
 The runtime_assets check verifies the deployed files.
+
+## Map preview and route tests
+
+The difficulty button cycles through Normal, Hard and Easy while keeping the seed.
+Reroll Map increments the seed. Start locks the map and enables building.
+The first wave waits for a separate click on the wave button.
+F3 toggles the route arrows, difficulty and seed or fallback filename.
+To replay a map, use the same build and difficulty with the original seed.
+
+```powershell
+$env:TD_SEED = '43'
+.\build\Release\TowerDefense.exe
+Remove-Item Env:TD_SEED
+```
+
+Edit MapGenerationConfig in src/game/MapGenerator.h and its preset function in
+src/game/MapGenerator.cpp. Length counts steps from X to E. Sites count distinct
+buildable cells sharing an edge with T. The gap uses Manhattan distance.
+The default search tries 128 layouts with at most 128 tile steps per layout.
+The game viewport expects 28 by 15 cells of 48 pixels each.
+
+| Difficulty | Steps | Turns | Sites |
+|---|---|---|---|
+| Easy | 49-60 | 10-14 | 60-100 |
+| Normal | 41-48 | 6-12 | 48-82 |
+| Hard | 33-40 | 4-8 | 36-65 |
+
+Run `ctest --test-dir build/Release -V -R routes` to print generation statistics
+for 400 seeds per level in table order. Forced fallback tests log two warnings,
+including one intentionally missing file. The fallback uses assets/maps/map.txt
+independently of difficulty limits.
 
 ## Manual session
 
@@ -24,11 +55,11 @@ so that submitting scores does not affect the player's leaderboard.
 - [ ] Start a game. Expect 10 HP, 500 coins, zero score and no placed towers.
 - [ ] Buy each tower. Verify costs of 50, 125 and 225 coins. Reject unaffordable purchases.
 - [ ] Try a path tile and an occupied tile. Cancel with right click and verify one refund.
-- [ ] Place towers on free tiles and click them to check the range overlay.
+- [ ] Place towers on free tiles and hover over them to check the range overlay.
 - [ ] Start a wave. Check the route and prevent a second wave while enemies remain.
 - [ ] Watch shots, hits, explosions and enemy removal. Check score and coin rewards.
 - [ ] Let enemies escape. Verify one HP lost per escape and correct heart icons.
-- [ ] Start subsequent waves. Victory is inapplicable because waves are endless.
+- [ ] Hover over enemies to check HP. Verify the 30-second countdown, automatic start and manual early start. Victory is inapplicable because waves are endless.
 - [ ] Reach zero HP. Check Game Over, elapsed time, score and music at the next HP check.
 - [ ] Submit a valid name. Reopen the leaderboard after restart and check descending order and the eight-row limit.
 - [ ] Return to the menu during an active wave. Check that gameplay music stops.

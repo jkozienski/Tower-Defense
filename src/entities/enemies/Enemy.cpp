@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "entities/enemies/Enemy.h"
 
 Enemy::Enemy(const sf::Vector2f& startPos, int initialHealth, int /*healthLimit*/, int baseDamage, float initialSpeed, int initialCoins, int initialScore ,Map* levelMap, TextureManager* texturesIn, Player* owner)
@@ -5,7 +6,7 @@ Enemy::Enemy(const sf::Vector2f& startPos, int initialHealth, int /*healthLimit*
       health(initialHealth), maxHealth(initialHealth), damage(baseDamage), speed(initialSpeed), coins(initialCoins), score(initialScore)
 {
 
-    this->isAlive = true;
+    travelled = startPos.x - map->waypoints().front().x + map->getWidthTile()/2;
     this->isFinished = false;
 
 }
@@ -69,19 +70,19 @@ void Enemy::setAlive(bool newAlive)
 
 }
 
-void Enemy::toggleHealthVisibility()
-{
-    this->showHP = !showHP;
-}
-
-void Enemy::handleMouseInteraction(const sf::Vector2f& mousePos)
-{
-    if (sf::Mouse::isButtonPressed(sf::Mouse::Left)) {
-
-        if (this->sprite.getGlobalBounds().contains(mousePos)) {
-            this->toggleHealthVisibility();
-        }
-    }
+void Enemy::drawHealthOnHover(sf::RenderTarget& target, sf::Vector2f cursor) const {
+    const auto bounds = getGlobalBounds();
+    if (!isAlive || maxHealth <= 0 || !bounds.contains(cursor)) return;
+    const float hp = std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth), 0.f, 1.f);
+    sf::RectangleShape bar({bounds.width, 8.f});
+    bar.setPosition(bounds.left, bounds.top - 11.f);
+    bar.setFillColor({30, 24, 32});
+    target.draw(bar);
+    bar.move(1.f, 1.f);
+    bar.setSize({(bounds.width - 2.f) * hp, 6.f});
+    bar.setFillColor(hp > 0.5f ? sf::Color(71, 225, 101) :
+                     hp > 0.25f ? sf::Color(255, 195, 53) : sf::Color(245, 69, 65));
+    target.draw(bar);
 }
 
 sf::FloatRect Enemy::getGlobalBounds() const
@@ -89,80 +90,42 @@ sf::FloatRect Enemy::getGlobalBounds() const
     return this->sprite.getGlobalBounds();
 }
 
+void Enemy::alignSprite() {
+    // Tower targeting uses the top-left corner of the occupied tile.
+    const auto bounds = sprite.getLocalBounds();
+    sprite.setOrigin((bounds.width-map->getWidthTile())/2, (bounds.height-map->getHeightTile())/2);
+    shape.setOrigin((shape.getSize().x-map->getWidthTile())/2, (shape.getSize().y-map->getHeightTile())/2);
+    sprite.setPosition(position);
+}
+
+double Enemy::getPathProgress() const {
+    return std::max(0.0, travelled) / map->cumulativeDistances().back();
+}
+
+double Enemy::getRemainingDistance() const {
+    return map->cumulativeDistances().back() - travelled;
+}
+
 void Enemy::moveToNextTile(const Map* levelMap, const float& dt) {
-    float currPosX = std::round(this->getPosition().x);
-    float currPosY = std::round(this->getPosition().y);
-
-    sf::Vector2f currentPosition = sf::Vector2f(currPosX, currPosY);
-
-    this->movementSpeed = speed*dt*1000.f;
-
-    sf::Vector2f nextPositionRight = currentPosition + sf::Vector2f(levelMap->getWidthTile(), 0.f);
-
-    if (nextPositionRight.x <= 0 || levelMap->getTile(nextPositionRight.x / levelMap->getWidthTile(), nextPositionRight.y / levelMap->getHeightTile()) == 'X') {
-        this->shape.setPosition(this->position.x += this->movementSpeed, this->position.y);
-        this->sprite.setPosition(this->position.x += this->movementSpeed, this->position.y);
-
+    if (!isAlive || isFinished || dt <= 0 || speed <= 0) return;
+    const auto& points = levelMap->waypoints();
+    const auto& distances = levelMap->cumulativeDistances();
+    // Negative distance represents the queue before X. Consume all crossed turns.
+    travelled = std::min(distances.back(), travelled + static_cast<double>(speed)*dt);
+    while (nextPoint < points.size() && travelled >= distances[nextPoint]) ++nextPoint;
+    auto center = points.front();
+    if (travelled < 0) center.x += static_cast<float>(travelled);
+    else if (nextPoint == points.size()) {
+        center = points.back();
+        isFinished = true;
+        isAlive = false;
+        player->decreaseHealth(1);
+    } else {
+        const auto prev = nextPoint-1;
+        const float fraction = static_cast<float>((travelled-distances[prev]) /
+                                                  (distances[nextPoint]-distances[prev]));
+        center = points[prev] + (points[nextPoint]-points[prev])*fraction;
     }
-    else {
-
-        if (1) {
-            if (nextPositionRight.x >= 0 && nextPositionRight.x < levelMap->getWidthMap() &&
-                nextPositionRight.y >= 0 && nextPositionRight.y < levelMap->getHeightMap() &&
-                levelMap->getTile(nextPositionRight.x / levelMap->getWidthTile(), nextPositionRight.y / levelMap->getHeightTile()) == 'T') {
-
-                this->shape.setPosition(this->position.x += this->movementSpeed, this->position.y);
-                this->sprite.setPosition(this->position.x += this->movementSpeed, this->position.y);
-
-                movedRight = true;
-                movedUp = false;
-                movedDown = false;
-
-                return;
-            }
-        }
-
-        sf::Vector2f nextPositionDown = currentPosition + sf::Vector2f(0.f, levelMap->getHeightTile());
-        if (!movedUp) {
-            if (nextPositionDown.x >= 0 && nextPositionDown.x < levelMap->getWidthMap() &&
-                nextPositionDown.y >= 0 && nextPositionDown.y < levelMap->getHeightMap() &&
-                levelMap->getTile(nextPositionDown.x / levelMap->getWidthTile(), nextPositionDown.y / levelMap->getHeightTile()) == 'T') {
-
-                this->shape.setPosition(this->position.x, this->position.y += this->movementSpeed);
-                this->sprite.setPosition(this->position.x, this->position.y += this->movementSpeed);
-
-                movedRight = false;
-                movedUp = false;
-                movedDown = true;
-                return;
-            }
-        }
-
-        sf::Vector2f nextPositionUp = currentPosition - sf::Vector2f(0.f, levelMap->getHeightTile());
-        if (!movedDown) {
-            if (nextPositionUp.x >= 0 && nextPositionUp.x < levelMap->getWidthMap() &&
-                nextPositionUp.y >= 0 && nextPositionUp.y < levelMap->getHeightMap() &&
-                levelMap->getTile(nextPositionUp.x / levelMap->getWidthTile(), nextPositionUp.y / levelMap->getHeightTile()) == 'T') {
-
-                this->shape.setPosition(this->position.x, this->position.y -= this->movementSpeed);
-                this->sprite.setPosition(this->position.x, this->position.y -= this->movementSpeed);
-
-                movedUp = true;
-                movedRight = false;
-                movedDown = false;
-                return;
-            }
-        }
-
-        if (levelMap->getTile(nextPositionRight.x / levelMap->getWidthTile(), nextPositionRight.y / levelMap->getHeightTile()) == 'E') {
-            this->setPosition(nextPositionRight);
-                this->isFinished = true;
-
-                this->player->decreaseHealth(1);
-                this->setAlive(false);
-        }
-    }
-
-    return;
-
+    auto corner = center - sf::Vector2f(levelMap->getWidthTile()/2,levelMap->getHeightTile()/2);
+    setPosition(corner);
 }

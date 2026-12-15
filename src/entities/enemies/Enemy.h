@@ -27,16 +27,12 @@ protected:
 	bool isAlive = true;
 	bool isFinished = false;
 
-	float currentDelay = 0.f;
-
-	float movementSpeed = 0.f;
-	bool movedRight = false;
-	bool movedUp = false;
-	bool movedDown = false;
+    std::size_t nextPoint = 1;
+    double travelled = 0;
+    void alignSprite();
 
 	int coins;
 	int score;
-	bool showHP = false;
 
 public:
 	Enemy(const sf::Vector2f& startPos, int initialHealth, int /*healthLimit*/, int baseDamage, float initialSpeed, int initialCoins, int initialScore, Map* levelMap, TextureManager* texturesIn, Player* owner);
@@ -48,7 +44,9 @@ public:
 	sf::Vector2f getPosition() const;
 	int getHealth() const;
 	int getDamage() const;
-	float getSpeed() const;
+	double getPathProgress() const;
+    double getRemainingDistance() const;
+    float getSpeed() const;
 	int getCoins() const;
 	int getScore() const;
 	const bool& getAlive() const;
@@ -61,8 +59,7 @@ public:
 	void setDamage(int newDamage);
 	void setSpeed(float newSpeed);
 	void setAlive(bool newAlive);
-	void toggleHealthVisibility();
-	void handleMouseInteraction(const sf::Vector2f& mousePos);
+    void drawHealthOnHover(sf::RenderTarget& target, sf::Vector2f cursor) const;
 	sf::FloatRect getGlobalBounds() const;
 	void moveToNextTile(const Map* levelMap,const float& dt);
 

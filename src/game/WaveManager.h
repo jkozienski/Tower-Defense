@@ -10,6 +10,8 @@ class WaveManager {
     Map* map;
     Player* player;
     int currentWaveNumber = 0;
+    static constexpr double breakDuration = 30.0;
+    double intermission = 0;
 
     void generateWave(int minEasy, int maxEasy, int minMedium, int maxMedium, int minHard, int maxHard);
 
@@ -17,6 +19,10 @@ public:
     WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn);
 
     [[nodiscard]] bool getWaveExists() const { return !enemies.empty(); }
+    [[nodiscard]] float remainingFraction() const {
+        return static_cast<float>(intermission / breakDuration);
+    }
+    [[nodiscard]] int secondsUntilWave() const;
     [[nodiscard]] int getWaveNumber() const { return currentWaveNumber; }
 
     // Enemy references are valid only until the next wave update.

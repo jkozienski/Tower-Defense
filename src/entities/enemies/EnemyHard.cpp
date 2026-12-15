@@ -7,6 +7,7 @@ EnemyHard::EnemyHard(const sf::Vector2f& startPos, int initialHealth, int health
     this->shape.setPosition(startPos);
     this->shape.setFillColor(sf::Color::Red);
     this->sprite.setTexture(this->textureManager->getTexture("TankHard"));
+    alignSprite();
 
 }
 

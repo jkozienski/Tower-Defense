@@ -1,4 +1,5 @@
 #pragma once
+#include "game/MapGenerator.h"
 #include <vector>
 #include <fstream>
 #include <string>
@@ -13,12 +14,17 @@ protected:
     std::vector<std::vector<char>> grid;
     const sf::Texture& pathTexture;
     sf::VertexArray path{sf::Quads};
+    std::vector<sf::Vector2f> points;
+    std::vector<double> distances;
     int pathDistance = 0;
     float widthTile;
     float heightTile;
 
 public:
 
+    Map(Route route, float tileWidth, float tileHeight, TextureManager* texturesIn);
+    const auto& waypoints() const { return points; }
+    const auto& cumulativeDistances() const { return distances; }
     Map(const std::string& filename, float tileWidth, float tileHeight, TextureManager* texturesIn);
 
     sf::Vector2i getSize() const;

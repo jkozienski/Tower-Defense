@@ -9,6 +9,8 @@ void Tower::setPosition(float x, float y)
     this->shape.setPosition(this->position.x = x, this->position.y = y);
     this->sprite.setPosition(this->position.x = x, this->position.y = y);
 
+    rangeCoverage.setOutlineThickness(-2.f);
+    rangeCoverage.setOutlineColor({32, 110, 64, 210});
     this->rangeCoverage.setPosition(x + this->sprite.getGlobalBounds().width / 2 - this->rangeCoverage.getRadius(),
         y + this->sprite.getGlobalBounds().height / 2 - this->rangeCoverage.getRadius());
 
@@ -57,15 +59,8 @@ sf::Vector2f& Tower::getPosition()
     return this->position;
 }
 
-void Tower::toggleRangeVisibility() {
-    this->showRange = !showRange;
-}
-
-void Tower::handleMouseInteraction(const sf::Vector2f& cursor)
-{
-    if (this->sprite.getGlobalBounds().contains(cursor)) {
-        this->toggleRangeVisibility();
-    }
+void Tower::handleMouseInteraction(const sf::Vector2f& cursor) {
+    showRange = sprite.getGlobalBounds().contains(cursor);
 }
 
 void Tower::checkCollisions() {

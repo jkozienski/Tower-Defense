@@ -12,6 +12,18 @@ class GameState : public State
 {
     friend struct GameTests;
 private:
+    Difficulty level = Difficulty::Normal;
+    std::uint32_t seed = 0;
+    bool fromFile = false, debug = false, preview = true;
+    sf::VertexArray arrows{sf::Triangles};
+    sf::Text diagnostics;
+    MenuUI difficulty, reroll, startButton, back;
+    sf::Text previewHint;
+    void regenerate(const MapGenerationConfig& config, const std::string& fallback = "assets/maps/map.txt");
+    void begin();
+    void drawPreview(sf::RenderTarget& target) const;
+    void buildOverlay();
+
 	std::unique_ptr<MenuUI> returnButton;
 	std::unique_ptr<Map> map;
 	std::unique_ptr<Player> player;
@@ -27,7 +39,8 @@ private:
 public:
 	GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio);
 
-	void updateKeybinds(const float& dt) override;
+	void handleInput(sf::Event& event) override;
+    void updateKeybinds(const float& dt) override;
 	void update(const float& dt) override;
 	void render(sf::RenderTarget* target = nullptr) override;
 };

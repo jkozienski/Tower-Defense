@@ -1,30 +1,23 @@
 #pragma once
-#include <iostream>
-#include <string>
-
 #include <SFML/Graphics.hpp>
-#include <SFML/System.hpp>
 
 class MenuUI {
-private:
-    enum class  uiEffect {uiDefault = 0, uiHover = 1, uiPressed = 2};
-    sf::RectangleShape shape;
+    enum class Effect { Normal, Hover, Pressed, Disabled };
+    Effect effect = Effect::Normal;
+    sf::FloatRect area;
     sf::Text text;
-
-    uiEffect uiEffect;
-
-protected:
-    bool buttonPressed = false;
-    bool buttonHovered = false;
+    sf::Color normal;
+    unsigned size;
+    void restyle(Effect next);
 
 public:
-    MenuUI(const sf::Font& font, sf::Vector2f size, sf::Vector2f position,
-         sf::Color textColor, sf::String buttonText);
-    ~MenuUI();
-
-    bool isPressed();
-    bool isHovered();
-
-    void update(sf::Vector2f mousePos) ;
-    void render(sf::RenderTarget* target);
+    MenuUI(const sf::Font& font, sf::FloatRect bounds, sf::String label,
+           unsigned pixels = 48, sf::Color color = sf::Color::Black);
+    void setLabel(const sf::String& label);
+    void setEnabled(bool enabled);
+    bool contains(sf::Vector2f pos) const { return effect != Effect::Disabled && area.contains(pos); }
+    bool isPressed() const { return effect == Effect::Pressed; }
+    bool isHovered() const { return effect == Effect::Hover; }
+    void update(sf::Vector2f pos, bool down = sf::Mouse::isButtonPressed(sf::Mouse::Left));
+    void render(sf::RenderTarget* target) const { target->draw(text); }
 };

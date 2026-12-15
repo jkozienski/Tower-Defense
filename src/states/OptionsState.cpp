@@ -2,11 +2,10 @@
 
 OptionsState::OptionsState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio)
     : State(renderWindow, texturesIn, audio) {
-    const sf::Vector2f viewport(window->getSize());
     prepareBackground("HighScoresBG");
-    returnButton = std::make_unique<MenuUI>(font, sf::Vector2f(410, 48), sf::Vector2f(viewport.x*0.765f, viewport.y * 0.835f), sf::Color::Red, "Return");
-    volumeUpButton = std::make_unique<MenuUI>(font, sf::Vector2f(50, 50), sf::Vector2f(viewport.x * 0.34f, viewport.y * 0.3f), sf::Color::Green, "+");
-    volumeDownButton = std::make_unique<MenuUI>(font, sf::Vector2f(50, 50), sf::Vector2f(viewport.x * 0.28f, viewport.y * 0.3f), sf::Color::Green, "-");
+    returnButton = std::make_unique<MenuUI>(font, sf::FloatRect(965,596,300,64), "Return");
+    volumeUpButton = std::make_unique<MenuUI>(font, sf::FloatRect(435,216,60,58), "+");
+    volumeDownButton = std::make_unique<MenuUI>(font, sf::FloatRect(358,216,60,58), "-");
     this->initAudioText();
     this->initOptionText();
     this->volumeLevel = this->soundManager->getSound("Cancel").getVolume();
@@ -17,7 +16,7 @@ OptionsState::~OptionsState() = default;
 
 void OptionsState::initAudioText()
 {
-    const sf::Vector2f viewport(window->getSize());
+    const sf::Vector2f viewport(window->getView().getSize());
     this->audioText.setString("Audio: ");
     this->audioText.setFont(this->font);
     this->audioText.setCharacterSize(48);
@@ -28,13 +27,13 @@ void OptionsState::initAudioText()
 
 void OptionsState::initOptionText()
 {
-    const sf::Vector2f viewport(window->getSize());
+    const sf::Vector2f viewport(window->getView().getSize());
     this->optionText.setString("OPTIONS");
     this->optionText.setFont(this->font);
     this->optionText.setCharacterSize(60);
     this->optionText.setFillColor(sf::Color::Black);
 
-    this->optionText.setPosition(viewport.x * 0.35f, viewport.y * 0.1f);
+    this->optionText.setPosition((viewport.x-optionText.getLocalBounds().width)/2, viewport.y * 0.08f);
 }
 
 
@@ -45,6 +44,7 @@ void OptionsState::updateKeybinds(const float&) {
 
 void OptionsState::update(const float&) {
     this->updateMousePos();
+    updateKeybinds(0.f);
     returnButton->update(this->mousePos);
     volumeUpButton->update(this->mousePos);
     volumeDownButton->update(this->mousePos);

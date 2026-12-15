@@ -1,11 +1,11 @@
 SSSSSSSSSSSSSSSSSSSSSSSSSSSS
-S.........................SS
+S...............SSSSSSSSSSSS
 XTTTTT....................SS
 S....T....................SS
 S....T....................SS
 S....TTTTTTTTTTTT.........SS
 S...............T.........SS
-S...............TTTTTTTTTTTTE
+S...............TTTTTTTTTTTE
 S.........................SS
 S.........................SS
 SSSSSSSSSSSSSSSSSSSSSSSSSSSS
@@ -13,6 +13,3 @@ SSSSSSSSSSSSSSSSSSSSSSSSSSSS
 SSSSSSSSSSSSSSSSSSSSSSSSSSSS
 SSSSSSSSSSSSSSSSSSSSSSSSSSSS
 SSSSSSSSSSSSSSSSSSSSSSSSSSSS
-
-
-

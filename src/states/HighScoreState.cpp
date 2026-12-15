@@ -5,9 +5,7 @@
 
 HighScoresState::HighScoresState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio) : State(renderWindow, texturesIn, audio) {
     prepareBackground("HighScoresBG");
-    returnButton = std::make_unique<MenuUI>(font, sf::Vector2f(410, 48), sf::Vector2f(1000, 600),
-        sf::Color::Black, "Return");
-
+    returnButton = std::make_unique<MenuUI>(font, sf::FloatRect(965,596,300,64), "Return");
     this->loadAndSortScores();
 
     this->initMainText();
@@ -44,11 +42,11 @@ void HighScoresState::initMainText()
 {
     this->mainText.setString("Leaderboard");
     this->mainText.setFont(this->font);
-    this->mainText.setCharacterSize(80);
+    this->mainText.setCharacterSize(60);
     this->mainText.setFillColor(sf::Color::Black);
 
-    const sf::Vector2f windowSize(window->getSize());
-    this->mainText.setPosition(windowSize.x * 0.22f, windowSize.y*0.07f);
+    const sf::Vector2f windowSize(window->getView().getSize());
+    this->mainText.setPosition((windowSize.x-mainText.getLocalBounds().width)/2, windowSize.y*0.08f);
 }
 
 void HighScoresState::updateKeybinds(const float&) {
@@ -81,7 +79,7 @@ void HighScoresState::render(sf::RenderTarget* target) {
 }
 
 void HighScoresState::prepareRows() {
-    const sf::Vector2f viewport(window->getSize());
+    const sf::Vector2f viewport(window->getView().getSize());
     rows.reserve(8);
     sf::Text scoreText;
     scoreText.setFont(this->font);
@@ -96,6 +94,9 @@ void HighScoresState::prepareRows() {
             std::to_string(std::get<2>(score)) + "m " + std::to_string(std::get<3>(score)) + "s ";
 
         scoreText.setString(displayText);
+        scoreText.setCharacterSize(size);
+        while (scoreText.getLocalBounds().width > viewport.x - 160 && scoreText.getCharacterSize() > 12)
+            scoreText.setCharacterSize(scoreText.getCharacterSize()-1);
         scoreText.setPosition(viewport.x / 2 - scoreText.getLocalBounds().width / 2, yOffset);
         rows.push_back(scoreText);
         yOffset += 45.0f;

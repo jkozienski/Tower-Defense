@@ -3,6 +3,7 @@
 #include "ui/MenuUI.h"
 
 class OptionsState : public State {
+    friend struct GameTests;
 private:
     std::unique_ptr<MenuUI> returnButton;
     std::unique_ptr<MenuUI> volumeUpButton;

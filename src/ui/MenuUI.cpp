@@ -1,79 +1,43 @@
 #include "ui/MenuUI.h"
+#include <cmath>
 
-MenuUI::MenuUI(const sf::Font& font, sf::Vector2f size, sf::Vector2f position,
-     sf::Color textColor, sf::String buttonText) {
-
-
-    this->uiEffect = uiEffect::uiDefault;
-
-    shape.setSize(size);
-    shape.setPosition(position);
-    shape.setFillColor(sf::Color::Transparent);
-
-    text.setPosition(position);
-    text.setFont(font);
-    text.setString(buttonText);
-    text.setCharacterSize(48);
-    text.setFillColor(textColor);
-
-    sf::FloatRect textBounds = text.getGlobalBounds();
-   shape.setSize(sf::Vector2f(textBounds.width + 20, textBounds.height + 20));
-
+MenuUI::MenuUI(const sf::Font& font, sf::FloatRect bounds, sf::String label,
+               unsigned pixels, sf::Color color)
+    : area(bounds), text(label, font, pixels), normal(color), size(pixels) {
+    restyle(Effect::Normal);
 }
 
-MenuUI::~MenuUI() = default;
-
-bool MenuUI::isPressed()
-{
-    if(this->uiEffect == uiEffect::uiPressed)
-        return true;
-    else
-        return false;
+void MenuUI::setLabel(const sf::String& label) {
+    text.setString(label);
+    restyle(effect);
 }
 
-bool MenuUI::isHovered()
-{
-    if (this->uiEffect == uiEffect::uiHover)
-        return true;
-    else
-        return false;
+void MenuUI::setEnabled(bool enabled) {
+    restyle(enabled ? Effect::Normal : Effect::Disabled);
 }
 
-void MenuUI::update(sf::Vector2f mousePos)
-{
-
-    if (!this->shape.getGlobalBounds().contains(mousePos)) {
-        this->uiEffect = uiEffect::uiDefault;
-
+void MenuUI::restyle(Effect next) {
+    effect = next;
+    sf::Color color = normal;
+    if (effect == Effect::Hover) color = {102, 255, 83};
+    if (effect == Effect::Pressed) color = sf::Color::Green;
+    if (effect == Effect::Disabled) color = {181, 154, 134};
+    text.setFillColor(color);
+    unsigned pixels = size + (effect == Effect::Hover ? 2u : 0u);
+    text.setCharacterSize(pixels);
+    auto bounds = text.getLocalBounds();
+    while (pixels > 12 && (bounds.width > area.width - 8 || bounds.height > area.height - 4)) {
+        text.setCharacterSize(--pixels);
+        bounds = text.getLocalBounds();
     }
-    if (this->shape.getGlobalBounds().contains(mousePos)) {
-        this->uiEffect = uiEffect::uiHover;
-
-    }
-    if (this->shape.getGlobalBounds().contains(mousePos) && sf::Mouse::isButtonPressed(sf::Mouse::Left)) {
-        this->uiEffect = uiEffect::uiPressed;
-    }
-
-    if (uiEffect == uiEffect::uiDefault) {
-        this->text.setFillColor(sf::Color::Black);
-        this->text.setCharacterSize(48);
-
-    }
-    else if (uiEffect == uiEffect::uiHover){
-        sf::Color color = sf::Color::Green;
-        color.a = 96;
-        this->text.setFillColor(color);
-        this->text.setCharacterSize(51);
-
-    }
-    else if (uiEffect == uiEffect::uiPressed) {
-        this->text.setFillColor(sf::Color::Green);
-    }
+    // Keep the hit area fixed when the label changes size on hover.
+    text.setPosition(std::round(area.left + (area.width - bounds.width)/2 - bounds.left),
+                     std::round(area.top + (area.height - bounds.height)/2 - bounds.top)
+                     + (effect == Effect::Pressed ? 2.f : 0.f));
 }
 
-void MenuUI::render(sf::RenderTarget* target)
-{
-    target->draw(this->shape);
-    target->draw(this->text);
-
+void MenuUI::update(sf::Vector2f pos, bool down) {
+    if (effect == Effect::Disabled) return;
+    auto next = !contains(pos) ? Effect::Normal : down ? Effect::Pressed : Effect::Hover;
+    if (next != effect) restyle(next);
 }

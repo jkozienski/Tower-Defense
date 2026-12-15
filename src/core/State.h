@@ -26,6 +26,7 @@ struct Transition {
 
 class State
 {
+    friend struct GameTests;
 
 protected:
 	TextureManager* textureManager;
@@ -34,7 +35,8 @@ protected:
 	const sf::Font& font;
 	sf::Sprite background;
 	void prepareBackground(const std::string& name);
-	Transition next;
+    bool inputEnabled = true;
+    Transition next;
 	sf::Vector2i TEMPmousePos;
 	sf::Vector2f mousePos;
 
@@ -46,7 +48,8 @@ public:
 
 	[[nodiscard]] Transition transition() const { return next; }
 
-	virtual void checkForQuit();
+	void setInputEnabled(bool enabled) { inputEnabled = enabled; }
+    virtual void checkForQuit();
 	virtual void handleInput(sf::Event&) {}
 	virtual void updateMousePos();
 	virtual void updateKeybinds(const float& dt) = 0;

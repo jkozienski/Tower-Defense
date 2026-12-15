@@ -14,7 +14,9 @@ private:
 	TextureManager textureManager;
 	SoundManager soundManager;
 	sf::Image icon;
-	sf::Event sfEvent;
+    sf::Event sfEvent;
+    bool waitForRelease = false;
+    void dispatchEvent(sf::Event& event, bool focused);
 
 	sf::Clock dtClock;
 	float dt = 0.f;
@@ -22,6 +24,7 @@ private:
 	std::unique_ptr<State> activeState;
 
 	void initWindow();
+    static void fitView(sf::RenderTarget& target);
 	void applyTransition(Transition transition);
 	void initTextures();
 	void initSounds();

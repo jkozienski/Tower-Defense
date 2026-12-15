@@ -25,6 +25,7 @@ add_library(TowerDefenseCore STATIC
     src/entities/towers/TowerLow.cpp
     src/entities/towers/TowerMid.cpp
     src/game/Map.cpp
+    src/game/MapGenerator.cpp
     src/game/WaveManager.cpp
     src/resources/SoundManager.cpp
     src/resources/TextureManager.cpp
@@ -69,7 +70,7 @@ game_executable(TowerDefense src/main.cpp)
 
 if(BUILD_TESTING)
     game_executable(GameTests tests/GameTests.cpp)
-    foreach(scenario IN ITEMS player waves combat scores lifecycle)
+    foreach(scenario IN ITEMS gui routes player waves combat scores lifecycle)
         add_test(NAME ${scenario} COMMAND GameTests ${scenario})
         set_tests_properties(${scenario} PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
     endforeach()

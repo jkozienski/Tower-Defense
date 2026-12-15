@@ -10,6 +10,48 @@ GameplayUI::GameplayUI(sf::RenderWindow* renderWindow, TextureManager* texturesI
     : font(texturesIn->getFont()), window(renderWindow), waveManager(waves), player(owner), map(levelMap),
       textureManager(texturesIn), soundManager(audio) {
     initTexts();
+    countdown.setFont(font);
+    countdown.setCharacterSize(19);
+    countdown.setOutlineThickness(2.f);
+    countdown.setOutlineColor(sf::Color::Black);
+    const auto score = scoreText.getGlobalBounds();
+    const float y = std::round(score.top + score.height/2);
+    const float x = static_cast<float>(window->getView().getSize().x)/2;
+    countdown.setPosition(x, y-9);
+    timeTrack.setPosition(x-timeTrack.getSize().x/2, y+5);
+    timeTrack.setFillColor({39, 27, 24});
+    timeFill.setPosition(timeTrack.getPosition()+sf::Vector2f(3,3));
+
+    // Batch the pixel-art icon once, using the same baseline as the score.
+    constexpr const char* pixels[] = {
+        "###########",
+        "#ooooooooo#",
+        "###########",
+        ".#wwwwwww#.",
+        ".#wgggggw#.",
+        "..#ggggg#..",
+        "...#ggg#...",
+        "....#g#....",
+        "...#wgw#...",
+        "..#wwgww#..",
+        ".#wwgggww#.",
+        ".#ggggggg#.",
+        "###########",
+        "#ooooooooo#",
+        "###########"
+    };
+    for (int row = 0; row < 15; ++row) {
+        for (int col = 0; col < 11; ++col) {
+            const char pixel = pixels[row][col];
+            if (pixel == '.') continue;
+            const sf::Color color = pixel == '#' ? sf::Color(35,21,17) :
+                pixel == 'o' ? sf::Color(199,109,48) :
+                pixel == 'g' ? sf::Color(255,201,32) : sf::Color(224,251,255);
+            const sf::Vector2f p(timeTrack.getPosition().x-48+3.f*static_cast<float>(col), y-23+3.f*static_cast<float>(row));
+            for (auto offset : {sf::Vector2f(0,0), sf::Vector2f(3,0), sf::Vector2f(3,3), sf::Vector2f(0,3)})
+                hourglass.append(sf::Vertex(p+offset,color));
+        }
+    }
     initHealthSprites();
     initCoinSprite();
     initWaveSprite();
@@ -19,7 +61,7 @@ GameplayUI::GameplayUI(sf::RenderWindow* renderWindow, TextureManager* texturesI
 void GameplayUI::updateMousePos()
 {
     this->TEMPmousePos = sf::Mouse::getPosition(*this->window);
-    mousePos = sf::Vector2f(TEMPmousePos);
+    mousePos = window->mapPixelToCoords(TEMPmousePos);
 }
 
 void GameplayUI::updateMouseState()
@@ -122,7 +164,7 @@ bool GameplayUI::turretSelected() const
 
 
 void GameplayUI::initTexts() {
-    const sf::Vector2f viewport(window->getSize());
+    const sf::Vector2f viewport(window->getView().getSize());
     this->playerHealthText.setString("HP:");
     this->playerHealthText.setFont(this->font);
     this->playerHealthText.setCharacterSize(40);
@@ -186,7 +228,7 @@ void GameplayUI::initTexts() {
 }
 
 void GameplayUI::initHealthSprites() {
-    const sf::Vector2f viewport(window->getSize());
+    const sf::Vector2f viewport(window->getView().getSize());
 
     for (int i = 0; i < 5; ++i) {
         sf::Sprite sprite(this->textureManager->getTexture("HPfull"));
@@ -197,7 +239,7 @@ void GameplayUI::initHealthSprites() {
 
 void GameplayUI::initTurretSprites()
 {
-    const sf::Vector2f viewport(window->getSize());
+    const sf::Vector2f viewport(window->getView().getSize());
     float scale = 1.8f;
 
     for (std::size_t i = 0; i < menuTowers.size(); ++i) {
@@ -210,7 +252,7 @@ void GameplayUI::initTurretSprites()
 
 void GameplayUI::initCoinSprite()
 {
-    const sf::Vector2f viewport(window->getSize());
+    const sf::Vector2f viewport(window->getView().getSize());
    sf::Sprite coin(this->textureManager->getTexture("Coin"));
    float spaceBtwn = 1.8f;
     coin.setScale(1.4f, 1.4f);
@@ -227,7 +269,7 @@ void GameplayUI::initCoinSprite()
 
 void GameplayUI::initWaveSprite()
 {
-    const sf::Vector2f viewport(window->getSize());
+    const sf::Vector2f viewport(window->getView().getSize());
     this->waveIconSprite.setTexture(this->textureManager->getTexture("WaveIcon"));
     this->waveIconSprite.setScale(sf::Vector2f(2.3f,2.3f));
     this->waveIconSprite.setPosition(viewport.x * 0.745f, viewport.y * 0.8f);
@@ -240,7 +282,7 @@ void GameplayUI::checkWaveButton() {
             isHoveringIcon = true;
         }
 
-        if (mouseLeftPressed) {
+        if (mouseLeftPressed && !mouseLeftPressedLastFrame) {
             if (!this->waveManager->getWaveExists()) {
                 this->waveManager->startNewWave();
                 this->soundManager->getSound("NextWave").play();
@@ -255,7 +297,15 @@ void GameplayUI::checkWaveButton() {
     }
 }
 
-void GameplayUI::pollInput() {
+void GameplayUI::pollInput(bool enabled) {
+    if (!enabled) {
+        // Discard pending releases so returning cannot buy or cancel a tower.
+        mouseLeftPressed = mouseLeftPressedLastFrame = false;
+        mouseRightPressed = mouseRightPressedLastFrame = false;
+        mousePos = {-1000.f, -1000.f};
+        checkWaveButton();
+        return;
+    }
     this->updateMousePos();
     this->updateMouseState();
     this->checkWaveButton();
@@ -266,6 +316,16 @@ void GameplayUI::update(std::vector<std::unique_ptr<Tower>>& towers) {
     this->updateCoinAmount();
     this->updateHealth();
     buyTower(towers);
+    timeFill.setScale(waveManager->remainingFraction(), 1.f);
+    if (displayedSeconds != waveManager->secondsUntilWave()) {
+        displayedSeconds = waveManager->secondsUntilWave();
+        countdown.setString("Wave " + std::to_string(waveManager->getWaveNumber()+1) +
+                            " in " + std::to_string(displayedSeconds) + " s");
+        countdown.setFillColor(displayedSeconds <= 5 ? sf::Color(255, 175, 65) : sf::Color::White);
+        timeFill.setFillColor(displayedSeconds <= 5 ? sf::Color(255,93,42) : sf::Color(255,205,36));
+        const auto bounds = countdown.getLocalBounds();
+        countdown.setOrigin(bounds.left+bounds.width/2, bounds.top+bounds.height/2);
+    }
     if (displayedWave != waveManager->getWaveNumber()) {
         displayedWave = waveManager->getWaveNumber();
         waveNumber.setString(std::to_string(displayedWave));
@@ -318,4 +378,10 @@ void GameplayUI::renderOverlay(sf::RenderTarget* target) {
     }
     target->draw(this->playerScore);
     target->draw(this->scoreText);
+    if (displayedSeconds > 0) {
+        target->draw(hourglass);
+        target->draw(timeTrack);
+        target->draw(timeFill);
+        target->draw(countdown);
+    }
 }

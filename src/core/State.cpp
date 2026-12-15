@@ -7,7 +7,7 @@ void State::prepareBackground(const std::string& name) {
     const auto& texture = textureManager->getTexture(name);
     background.setTexture(texture);
     const sf::Vector2f size(texture.getSize());
-    const sf::Vector2f viewport(window->getSize());
+    const sf::Vector2f viewport(window->getView().getSize());
     const float scale = std::min(viewport.x / size.x, viewport.y / size.y);
     background.setScale(scale, scale);
     background.setPosition((viewport - size * scale) / 2.f);
@@ -17,7 +17,7 @@ State::~State() = default;
 
 void State::checkForQuit()
 {
-	if (sf::Keyboard::isKeyPressed(sf::Keyboard::Escape)) {
+	if (inputEnabled && sf::Keyboard::isKeyPressed(sf::Keyboard::Escape)) {
 		next = {Screen::Menu};
 	}
 
@@ -25,7 +25,11 @@ void State::checkForQuit()
 
 void State::updateMousePos()
 {
-	this->TEMPmousePos = sf::Mouse::getPosition(*this->window);
-	mousePos = sf::Vector2f(TEMPmousePos);
+    if (!inputEnabled) {
+        mousePos = {-1000.f, -1000.f};
+        return;
+    }
+    this->TEMPmousePos = sf::Mouse::getPosition(*this->window);
+	mousePos = window->mapPixelToCoords(TEMPmousePos);
 
 }

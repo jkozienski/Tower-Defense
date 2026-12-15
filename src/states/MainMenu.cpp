@@ -2,22 +2,14 @@
 
 MainMenu::MainMenu(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio) : State(renderWindow, texturesIn, audio)
 {
-    const sf::Vector2f viewport(window->getSize());
     prepareBackground("MainMenuBG");
-	{
-		this->button["Start_Game"] = std::make_unique<MenuUI>(font, sf::Vector2f(410, 48), sf::Vector2f(viewport.x * 0.6527f,viewport.y * 0.555f),
-			 sf::Color::Black, "Start Game");
-
-		this->button["Options"] = std::make_unique<MenuUI>(font, sf::Vector2f(410, 48), sf::Vector2f(viewport.x * 0.6527f, viewport.y * 0.638888f),
-			 sf::Color::Black, "Options");
-
-		this->button["High_Scores"] = std::make_unique<MenuUI>(font, sf::Vector2f(410, 48), sf::Vector2f(viewport.x * 0.6527f, viewport.y * 0.721f),
-			 sf::Color::Black, "High Scores");
-
-		this->button["Quit"] = std::make_unique<MenuUI>(font, sf::Vector2f(410, 48), sf::Vector2f(viewport.x * 0.6527f, viewport.y * 0.804f),
-			 sf::Color::Black, "Quit");
-	}
-
+    const auto add = [&](const char* key, const char* label, float top) {
+        button[key] = std::make_unique<MenuUI>(font, sf::FloatRect(795,top,450,58),label);
+    };
+    add("Start_Game","Start Game",400);
+    add("Options","Options",460);
+    add("High_Scores","High Scores",520);
+    add("Quit","Quit",580);
 }
 
 MainMenu::~MainMenu() = default;

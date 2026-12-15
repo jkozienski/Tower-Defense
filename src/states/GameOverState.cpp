@@ -3,9 +3,9 @@
 
 GameOverState::GameOverState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio, int finalScore, int elapsedMinutes, int elapsedSeconds)
     : State(renderWindow, texturesIn, audio) {
-    const sf::Vector2f viewport(window->getSize());
+    const sf::Vector2f viewport(window->getView().getSize());
 
-    this->background.setTexture(this->textureManager->getTexture("GameOver"));
+    prepareBackground("GameOver");
     score = finalScore;
 
     gameOverText.setFont(font);
@@ -22,17 +22,18 @@ GameOverState::GameOverState(sf::RenderWindow* renderWindow, TextureManager* tex
     playerNameText.setFont(font);
     playerNameText.setCharacterSize(24);
     playerNameText.setFillColor(sf::Color::Black);
-    playerNameText.setPosition(viewport.x / 2 - 100, viewport.y / 2 + 30);
+    playerNameText.setPosition(viewport.x / 2, viewport.y / 2 + 30);
 
-    quitButton = std::make_unique<MenuUI>(font, sf::Vector2f(200, 50), sf::Vector2f(viewport.x * 0.405f, viewport.y * 0.73f), sf::Color::Red, "Submit");
+    quitButton = std::make_unique<MenuUI>(font, sf::FloatRect(498,520,300,64), "Submit");
 
     this->durationText.setFont(this->font);
     this->durationText.setCharacterSize(40);
     this->durationText.setFillColor(sf::Color::Black);
-    this->durationText.setPosition(viewport.x * 0.35f, viewport.y * 0.61f);
+    this->durationText.setPosition(viewport.x / 2, viewport.y * 0.61f);
     this->minutes = elapsedMinutes;
     this->seconds = elapsedSeconds;
     this->durationText.setString("Time: " + std::to_string(this->minutes) + "m " + std::to_string(this->seconds) + "s");
+    durationText.setOrigin(durationText.getLocalBounds().width/2,0);
 
 }
 
@@ -85,6 +86,7 @@ void GameOverState::update(const float&) {
 
     }
     this->playerNameText.setString(playerName);
+    playerNameText.setOrigin(playerNameText.getLocalBounds().width/2,0);
 }
 
 void GameOverState::render(sf::RenderTarget* target) {

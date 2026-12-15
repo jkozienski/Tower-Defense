@@ -47,7 +47,6 @@ public:
     virtual void updateMousePos(sf::RenderWindow* window) = 0;
     void setPosition(float x, float y);
     sf::Vector2f& getPosition();
-    void toggleRangeVisibility();
     void handleMouseInteraction(const sf::Vector2f& cursor);
 
     void checkCollisions();

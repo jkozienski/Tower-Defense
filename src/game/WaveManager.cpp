@@ -4,6 +4,7 @@
 #include "entities/enemies/EnemyHard.h"
 
 #include <random>
+#include <cmath>
 
 WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn)
     : textureManager(texturesIn), map(levelMap), player(owner) {}
@@ -33,38 +34,45 @@ void WaveManager::generateWave(int minEasy, int maxEasy, int minMedium, int maxM
 
     }
 
-    sf::Vector2f offset = sf::Vector2f(100.f, 0.f);
-    sf::Vector2f currEnemyMidPos;
+    auto spawn = map->waypoints().front() - sf::Vector2f(map->getWidthTile()/2,map->getHeightTile()/2);
     for (int i = 0; i < numMedium; ++i) {
-        currEnemyMidPos = sf::Vector2f(map->getHeightTile() * 1.25f * -static_cast<float>(i), map->getWidthTile() * 2) - offset;
         enemies.push_back(std::make_unique<EnemyMedium>(
-            currEnemyMidPos, hpMid, 100, 10, 0.08f, 9, 75, this->map, this->textureManager, this->player));
+            spawn, hpMid, 100, 10, 160.f, 9, 75, map, textureManager, player));
+        spawn.x -= map->getWidthTile()*1.25f;
     }
-
-    sf::Vector2f currEnemyEasyPos;
-    for (int i = 1; i <= numEasy; ++i) {
-        currEnemyEasyPos = currEnemyMidPos + sf::Vector2f(map->getHeightTile() * 1.5f * -static_cast<float>(i), 0.f);
+    for (int i = 0; i < numEasy; ++i) {
         enemies.push_back(std::make_unique<EnemyEasy>(
-            currEnemyEasyPos, hpEasy, 10, 10, 0.08f, 5, 50, this->map, this->textureManager, this->player));
+            spawn, hpEasy, 10, 10, 160.f, 5, 50, map, textureManager, player));
+        spawn.x -= map->getWidthTile()*1.5f;
     }
-
-    sf::Vector2f currEnemyHardPos;
-    for (int i = 1; i <= numHard; ++i) {
-        currEnemyHardPos = currEnemyEasyPos + sf::Vector2f(map->getHeightTile() * 1.5f * -static_cast<float>(i), 0.f);
-
+    for (int i = 0; i < numHard; ++i) {
         enemies.push_back(std::make_unique<EnemyHard>(
-            currEnemyHardPos, hpHard, 100, 10, 0.08f, 16, 100, this->map, this->textureManager, this->player));
+            spawn, hpHard, 100, 10, 160.f, 16, 100, map, textureManager, player));
+        spawn.x -= map->getWidthTile()*1.5f;
     }
 }
 
 void WaveManager::startNewWave() {
     if (getWaveExists()) return;
 
+    intermission = 0;
     ++currentWaveNumber;
     generateWave(2, 3, 1, 2, 0, 2);
 }
 
+int WaveManager::secondsUntilWave() const {
+    return static_cast<int>(std::ceil(intermission));
+}
+
 void WaveManager::update(const float& dt) {
+    if (enemies.empty()) {
+        if (intermission > 0 && player->getHealth() > 0) {
+            intermission -= dt;
+            if (intermission <= 0) startNewWave();
+        }
+        return;
+    }
+
     for (const auto& enemy : enemies) {
         enemy->update(dt);
     }
@@ -73,6 +81,7 @@ void WaveManager::update(const float& dt) {
     std::erase_if(enemies, [](const auto& enemy) {
         return !enemy->getAlive() || enemy->getFinished();
     });
+    if (enemies.empty() && player->getHealth() > 0) intermission = breakDuration;
 }
 
 void WaveManager::render(sf::RenderTarget* target) {
