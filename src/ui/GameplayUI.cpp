@@ -6,9 +6,9 @@ constexpr std::array prices{50, 125, 225};
 constexpr std::array textures{"TurretLVL1", "TurretLVL2", "TurretLVL3"};
 }
 
-GameplayUI::GameplayUI(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager,WaveManager* waveManager, Player* player, Map* map)
-    : font(textureManager->getFont()), window(window), waveManager(waveManager), player(player), map(map),
-      textureManager(textureManager), soundManager(soundManager) {
+GameplayUI::GameplayUI(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio,WaveManager* waves, Player* owner, Map* levelMap)
+    : font(texturesIn->getFont()), window(renderWindow), waveManager(waves), player(owner), map(levelMap),
+      textureManager(texturesIn), soundManager(audio) {
     initTexts();
     initHealthSprites();
     initCoinSprite();
@@ -19,8 +19,7 @@ GameplayUI::GameplayUI(sf::RenderWindow* window, TextureManager* textureManager,
 void GameplayUI::updateMousePos()
 {
     this->TEMPmousePos = sf::Mouse::getPosition(*this->window);
-    this->mousePos.x = TEMPmousePos.x;
-    this->mousePos.y = TEMPmousePos.y;
+    mousePos = sf::Vector2f(TEMPmousePos);
 }
 
 void GameplayUI::updateMouseState()
@@ -100,13 +99,13 @@ void GameplayUI::buyTower(std::vector<std::unique_ptr<Tower>>& towers) {
     const auto height = map->getHeightTile();
     const int x = static_cast<int>(mousePos.x / width);
     const int y = static_cast<int>(mousePos.y / height);
-    const sf::FloatRect cell(x * width, y * height, width, height);
+    const sf::FloatRect cell(static_cast<float>(x) * width, static_cast<float>(y) * height, width, height);
     for (const auto& tower : towers) {
         if (tower->sprite.getGlobalBounds().intersects(cell)) return;
     }
 
     preview.setTexture(textureManager->getTexture(textures[*selection]), true);
-    if (!map->canPlaceTower(x, y)) return;
+    if (!map->canPlaceTower(static_cast<float>(x), static_cast<float>(y))) return;
 
     auto tower = createTower(*selection);
     tower->setPosition(cell.left, cell.top);
@@ -123,110 +122,115 @@ bool GameplayUI::turretSelected() const
 
 
 void GameplayUI::initTexts() {
+    const sf::Vector2f viewport(window->getSize());
     this->playerHealthText.setString("HP:");
     this->playerHealthText.setFont(this->font);
     this->playerHealthText.setCharacterSize(40);
     this->playerHealthText.setFillColor(sf::Color::Black);
-    this->playerHealthText.setPosition(this->window->getSize().x * 0.018f, this->window->getSize().y * 0.742f);
+    this->playerHealthText.setPosition(viewport.x * 0.018f, viewport.y * 0.742f);
 
     this->turretBuyMenuText.setString("Buy:");
     this->turretBuyMenuText.setFont(this->font);
     this->turretBuyMenuText.setCharacterSize(40);
     this->turretBuyMenuText.setFillColor(sf::Color::Black);
-    this->turretBuyMenuText.setPosition(this->window->getSize().x * 0.25f, this->window->getSize().y * 0.742f);
+    this->turretBuyMenuText.setPosition(viewport.x * 0.25f, viewport.y * 0.742f);
 
     this->playerCoinsText.setString("Coins:");
     this->playerCoinsText.setFont(this->font);
     this->playerCoinsText.setCharacterSize(40);
     this->playerCoinsText.setFillColor(sf::Color::Black);
-    this->playerCoinsText.setPosition(this->window->getSize().x * 0.5f, this->window->getSize().y * 0.742f);
+    this->playerCoinsText.setPosition(viewport.x * 0.5f, viewport.y * 0.742f);
 
     this->coinAmount.setString(std::to_string(this->player->getCoins()));
     this->coinAmount.setFont(this->font);
     this->coinAmount.setCharacterSize(40);
     this->coinAmount.setFillColor(sf::Color::Yellow);
-    this->coinAmount.setPosition(this->window->getSize().x * 0.55f, this->window->getSize().y * 0.835f);
+    this->coinAmount.setPosition(viewport.x * 0.55f, viewport.y * 0.835f);
 
     for (std::size_t i = 0; i < prices.size(); ++i) {
         auto& label = turretCostText.emplace_back(std::to_string(prices[i]), font, 20);
         label.setFillColor(sf::Color::Yellow);
-        label.setPosition(window->getSize().x * 0.269f + i * 1.8f * map->getHeightTile(),
-                          window->getSize().y * 0.9303f);
+        label.setPosition(viewport.x * 0.269f + static_cast<float>(i) * 1.8f * map->getHeightTile(),
+                          viewport.y * 0.9303f);
     }
 
     this->waveNumberText.setString("Wave: ");
     this->waveNumberText.setFont(this->font);
     this->waveNumberText.setCharacterSize(40);
     this->waveNumberText.setFillColor(sf::Color::Black);
-    this->waveNumberText.setPosition(this->window->getSize().x * 0.728f, this->window->getSize().y * 0.742f);
+    this->waveNumberText.setPosition(viewport.x * 0.728f, viewport.y * 0.742f);
 
     this->waveNumber.setString(std::to_string(this->waveManager->getWaveNumber()));
     this->waveNumber.setFont(this->font);
     this->waveNumber.setCharacterSize(40);
     this->waveNumber.setFillColor(sf::Color::Black);
-    this->waveNumber.setPosition(this->window->getSize().x * 0.84f, this->window->getSize().y * 0.809f);
+    this->waveNumber.setPosition(viewport.x * 0.84f, viewport.y * 0.809f);
 
     this->playerScore.setString(std::to_string(this->player->getScore()));
     this->playerScore.setFont(this->font);
     this->playerScore.setCharacterSize(40);
     this->playerScore.setFillColor(sf::Color::Black);
-    this->playerScore.setPosition(this->window->getSize().x * 0.775f, this->window->getSize().y * 0.08f);
+    this->playerScore.setPosition(viewport.x * 0.775f, viewport.y * 0.08f);
 
     this->scoreText.setString("Score:");
     this->scoreText.setFont(this->font);
     this->scoreText.setCharacterSize(40);
     this->scoreText.setFillColor(sf::Color::Black);
-    this->scoreText.setPosition(this->window->getSize().x * 0.63f, this->window->getSize().y * 0.08f);
+    this->scoreText.setPosition(viewport.x * 0.63f, viewport.y * 0.08f);
 
     this->startGameText.setString("Start");
     this->startGameText.setFont(this->font);
     this->startGameText.setCharacterSize(40);
     this->startGameText.setFillColor(sf::Color::Black);
-    this->startGameText.setPosition(this->window->getSize().x * 0.728f, this->window->getSize().y * 0.742f);
+    this->startGameText.setPosition(viewport.x * 0.728f, viewport.y * 0.742f);
 }
 
 void GameplayUI::initHealthSprites() {
+    const sf::Vector2f viewport(window->getSize());
 
     for (int i = 0; i < 5; ++i) {
         sf::Sprite sprite(this->textureManager->getTexture("HPfull"));
-        sprite.setPosition(this->window->getSize().x * 0.018f + i * 50, this->window->getSize().y * 0.81f);
+        sprite.setPosition(viewport.x * 0.018f + static_cast<float>(i) * 50, viewport.y * 0.81f);
         this->healthSprites.push_back(sprite);
     }
 }
 
 void GameplayUI::initTurretSprites()
 {
+    const sf::Vector2f viewport(window->getSize());
     float scale = 1.8f;
 
     for (std::size_t i = 0; i < menuTowers.size(); ++i) {
         menuTowers[i].setTexture(textureManager->getTexture(textures[i]));
         menuTowers[i].setScale(scale, scale);
-        menuTowers[i].setPosition(window->getSize().x * 0.25f + i * scale * map->getHeightTile(),
-                                  window->getSize().y * 0.683f + map->getHeightTile() * scale);
+        menuTowers[i].setPosition(viewport.x * 0.25f + static_cast<float>(i) * scale * map->getHeightTile(),
+                                  viewport.y * 0.683f + map->getHeightTile() * scale);
     }
 }
 
 void GameplayUI::initCoinSprite()
 {
+    const sf::Vector2f viewport(window->getSize());
    sf::Sprite coin(this->textureManager->getTexture("Coin"));
    float spaceBtwn = 1.8f;
     coin.setScale(1.4f, 1.4f);
     for (size_t i = 0; i < 3; i++)
     {
-        coin.setPosition(this->window->getSize().x * 0.25f + i * spaceBtwn * this->map->getHeightTile(), (this->window->getSize().y * 0.865f) + this->map->getHeightTile());
+        coin.setPosition(viewport.x * 0.25f + static_cast<float>(i) * spaceBtwn * this->map->getHeightTile(), (viewport.y * 0.865f) + this->map->getHeightTile());
         this->coinSprite.push_back(coin);
     }
     coin.setScale(3.5f, 3.5f);
-    coin.setPosition(this->window->getSize().x * 0.5f, this->window->getSize().y * 0.83f);
+    coin.setPosition(viewport.x * 0.5f, viewport.y * 0.83f);
     this->coinSprite.push_back(coin);
 
 }
 
 void GameplayUI::initWaveSprite()
 {
+    const sf::Vector2f viewport(window->getSize());
     this->waveIconSprite.setTexture(this->textureManager->getTexture("WaveIcon"));
     this->waveIconSprite.setScale(sf::Vector2f(2.3f,2.3f));
-    this->waveIconSprite.setPosition(this->window->getSize().x * 0.745f, this->window->getSize().y * 0.8f);
+    this->waveIconSprite.setPosition(viewport.x * 0.745f, viewport.y * 0.8f);
 }
 
 void GameplayUI::checkWaveButton() {

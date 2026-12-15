@@ -14,7 +14,7 @@ class WaveManager {
     void generateWave(int minEasy, int maxEasy, int minMedium, int maxMedium, int minHard, int maxHard);
 
 public:
-    WaveManager(Map* map, Player* player, TextureManager* textureManager);
+    WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn);
 
     [[nodiscard]] bool getWaveExists() const { return !enemies.empty(); }
     [[nodiscard]] int getWaveNumber() const { return currentWaveNumber; }

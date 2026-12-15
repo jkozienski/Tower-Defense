@@ -3,7 +3,7 @@
 #include <sstream>
 #include "states/HighScoreState.h"
 
-HighScoresState::HighScoresState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager) : State(window, textureManager, soundManager) {
+HighScoresState::HighScoresState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio) : State(renderWindow, texturesIn, audio) {
     prepareBackground("HighScoresBG");
     returnButton = std::make_unique<MenuUI>(font, sf::Vector2f(410, 48), sf::Vector2f(1000, 600),
         sf::Color::Black, "Return");
@@ -47,16 +47,16 @@ void HighScoresState::initMainText()
     this->mainText.setCharacterSize(80);
     this->mainText.setFillColor(sf::Color::Black);
 
-    sf::Vector2u windowSize = this->window->getSize();
+    const sf::Vector2f windowSize(window->getSize());
     this->mainText.setPosition(windowSize.x * 0.22f, windowSize.y*0.07f);
 }
 
-void HighScoresState::updateKeybinds(const float& dt) {
+void HighScoresState::updateKeybinds(const float&) {
     this->checkForQuit();
 }
 
 
-void HighScoresState::update(const float& dt) {
+void HighScoresState::update(const float&) {
     this->updateMousePos();
     this->returnButton->update(this->mousePos);
 
@@ -81,6 +81,7 @@ void HighScoresState::render(sf::RenderTarget* target) {
 }
 
 void HighScoresState::prepareRows() {
+    const sf::Vector2f viewport(window->getSize());
     rows.reserve(8);
     sf::Text scoreText;
     scoreText.setFont(this->font);
@@ -95,11 +96,11 @@ void HighScoresState::prepareRows() {
             std::to_string(std::get<2>(score)) + "m " + std::to_string(std::get<3>(score)) + "s ";
 
         scoreText.setString(displayText);
-        scoreText.setPosition(this->window->getSize().x / 2 - scoreText.getLocalBounds().width / 2, yOffset);
+        scoreText.setPosition(viewport.x / 2 - scoreText.getLocalBounds().width / 2, yOffset);
         rows.push_back(scoreText);
         yOffset += 45.0f;
-        if (size > 25.f) {
-            size -= 4.f;
+        if (size > 25) {
+            size -= 4;
             scoreText.setFillColor(sf::Color::Black);
             scoreText.setCharacterSize(size);
         }

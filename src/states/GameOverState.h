@@ -16,9 +16,9 @@ private:
     int minutes;
     int seconds;
     bool isValidPlayerName(const std::string& name);
-    void savePlayerScore(const std::string& name, int score,int minutes, int seconds);
+    void savePlayerScore(const std::string& name) const;
 public:
-    GameOverState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager, int finalScore, int minutes, int seconds);
+    GameOverState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio, int finalScore, int elapsedMinutes, int elapsedSeconds);
     virtual ~GameOverState();
 
     void updateKeybinds(const float& dt) override;

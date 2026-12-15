@@ -69,7 +69,7 @@ private:
     void initWaveSprite();
 
 public:
-    GameplayUI(sf::RenderWindow* window,TextureManager* textureManager, SoundManager* soundManager,WaveManager* waveManager, Player* player, Map* map);
+    GameplayUI(sf::RenderWindow* renderWindow,TextureManager* texturesIn, SoundManager* audio,WaveManager* waves, Player* owner, Map* levelMap);
 
     void updateMousePos();
     void updateMouseState();

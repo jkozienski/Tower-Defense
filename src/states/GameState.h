@@ -24,7 +24,7 @@ private:
 	[[nodiscard]] bool checkForDefeat(int elapsedSeconds);
 
 public:
-	GameState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager);
+	GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio);
 
 	void updateKeybinds(const float& dt) override;
 	void update(const float& dt) override;

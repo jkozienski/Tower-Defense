@@ -1,8 +1,8 @@
 #include "entities/towers/Tower.h"
 
-Tower::Tower( float projectileSpeed, TextureManager* textureManager, SoundManager* soundManager, WaveManager* waveManager,Player* player, int towerDamage, int towerRange, int towerCost)
-    : player(player), waveManager(waveManager), textureManager(textureManager), soundManager(soundManager),
-      damage(towerDamage), range(towerRange), cost(towerCost), projectileSpeed(projectileSpeed) {}
+Tower::Tower( float shotSpeed, TextureManager* texturesIn, SoundManager* audio, WaveManager* waves,Player* owner, int towerDamage, int towerRange, int towerCost)
+    : player(owner), waveManager(waves), textureManager(texturesIn), soundManager(audio),
+      damage(towerDamage), range(towerRange), cost(towerCost), projectileSpeed(shotSpeed) {}
 
 void Tower::setPosition(float x, float y)
 {
@@ -21,7 +21,7 @@ const Enemy* Tower::detectEnemies() const {
         const double dx = delta.x, dy = delta.y;
         const double squared = dx * dx + dy * dy;
         // Match the old float rounding for distances just outside the radius.
-        if (squared <= limit || (squared < limit + 1.0 && static_cast<float>(std::sqrt(squared)) <= range)) {
+        if (squared <= limit || (squared < limit + 1.0 && static_cast<float>(std::sqrt(squared)) <= static_cast<float>(range))) {
             return enemy.get();
         }
     }
@@ -30,7 +30,7 @@ const Enemy* Tower::detectEnemies() const {
 
 void Tower::fire(const Enemy& target) {
     sf::Vector2f direction = target.getPosition() - this->getPosition();
-    float length = sqrt(direction.x * direction.x + direction.y * direction.y);
+    float length = std::sqrt(direction.x * direction.x + direction.y * direction.y);
     direction /= length;
 
     projectile.emplace(textureManager->getTexture("Projectile1"),
@@ -61,9 +61,9 @@ void Tower::toggleRangeVisibility() {
     this->showRange = !showRange;
 }
 
-void Tower::handleMouseInteraction(const sf::Vector2f& mousePos)
+void Tower::handleMouseInteraction(const sf::Vector2f& cursor)
 {
-    if (this->sprite.getGlobalBounds().contains(mousePos)) {
+    if (this->sprite.getGlobalBounds().contains(cursor)) {
         this->toggleRangeVisibility();
     }
 }

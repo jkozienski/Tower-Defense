@@ -5,7 +5,7 @@
 class MainMenu : public State
 {
 public:
-	MainMenu(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager);
+	MainMenu(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio);
 	~MainMenu();
 
 

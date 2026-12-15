@@ -19,7 +19,7 @@ protected:
 
 public:
 
-    Map(const std::string& filename, float widthTile, float heightTile, TextureManager* textureManager);
+    Map(const std::string& filename, float tileWidth, float tileHeight, TextureManager* texturesIn);
 
     sf::Vector2i getSize() const;
     char getTile(float x, float y) const;

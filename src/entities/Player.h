@@ -7,7 +7,7 @@ private:
     int coins;
 
 public:
-    Player(int health, int score, int coins);
+    Player(int initialHealth, int initialScore, int initialCoins);
 
     int getHealth() const;
     int getScore() const;

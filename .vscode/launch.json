@@ -1,0 +1,17 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Tower Defense - Debug (GDB)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/Debug/TowerDefense.exe",
+            "cwd": "${workspaceFolder}/build/Debug",
+            "preLaunchTask": "Tower Defense - Debug",
+            "MIMode": "gdb",
+            "miDebuggerPath": "gdb.exe",
+            "externalConsole": false,
+            "stopAtEntry": false
+        }
+    ]
+}

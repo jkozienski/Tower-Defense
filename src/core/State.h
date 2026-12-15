@@ -41,13 +41,13 @@ protected:
 	std::map<std::string, std::unique_ptr<MenuUI>> button;
 
 public:
-	State(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager);
+	State(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio);
 	virtual ~State();
 
 	[[nodiscard]] Transition transition() const { return next; }
 
 	virtual void checkForQuit();
-	virtual void handleInput(sf::Event& event) {};
+	virtual void handleInput(sf::Event&) {}
 	virtual void updateMousePos();
 	virtual void updateKeybinds(const float& dt) = 0;
 	virtual void update(const float& dt) = 0;

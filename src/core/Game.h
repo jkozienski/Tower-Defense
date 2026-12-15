@@ -16,7 +16,7 @@ private:
 	sf::Event sfEvent;
 
 	sf::Clock dtClock;
-	float dt;
+	float dt = 0.f;
 
 	std::unique_ptr<State> activeState;
 

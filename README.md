@@ -4,12 +4,30 @@ This is a simple Tower Defense game developed using C++ and the SFML for graphic
 
 ## Windows build (MinGW-w64 x64)
 
-Run `./build.cmd` from PowerShell or press **Ctrl+Shift+B** in VS Code.
-The script uses CMake 3.24+, Ninja and a C++20 compiler on PATH.
-It downloads and verifies SFML 2.6.1 on the first build.
+Install MinGW-w64 x64 (GCC 13.2 tested), CMake 3.24+, Ninja, curl.exe and Windows tar.
+Put their executables on PATH. The first build needs internet access to
+download SFML 2.6.1. CMake verifies its SHA-256 and reuses the archive
+in `build/sfml.zip` for both configurations.
 
-Open `build/TowerDefense.exe` in Explorer or run it from inside the
-`build` directory so the game can find its assets and map.
+```powershell
+.\build.cmd          # Release by default
+.\build.cmd Debug
+ctest --test-dir build/Release --output-on-failure
+ctest --test-dir build/Debug --output-on-failure
+```
+
+Open `build/Release/TowerDefense.exe` in Explorer or launch it from its
+own directory. The old `build/TowerDefense.exe` is no longer updated.
+The Debug executable and symbols are in `build/Debug/`. Both builds
+use C++20 with GCC warnings enabled for game code. CTest checks the
+deployed executable, OpenAL DLL and asset copies.
+
+### VS Code
+
+Open the repository folder with the Microsoft C/C++ extension installed.
+**Ctrl+Shift+B** builds Release. **F5** builds Debug and starts GDB
+(`gdb.exe` must be on PATH). Use **Tasks: Run Task** to select
+**Run Release**, **Test Debug** or **Test Release**.
 
 ## Project layout
 
@@ -20,7 +38,7 @@ Open `build/TowerDefense.exe` in Explorer or run it from inside the
 
 CMake is the project definition. Open the repository folder in VS Code
 and use the Release task to build with MinGW-w64. The game reads and writes
-`HighsSores.txt` in its working directory. Back up your scores before
+`HighsSores.txt` in its working directory. Debug and Release have separate working directories. To keep an older ranking, copy your previous `build/HighsSores.txt` to the desired configuration only if no newer save exists there. Back up your scores before
 clearing that directory. The original `TowerDefense/HighsSores.txt` is
 preserved separately and is never overwritten by the build.
 

@@ -38,7 +38,7 @@ protected:
 
 public:
 
-    Tower( float projectileSpeed, TextureManager* textureManager, SoundManager* soundManager, WaveManager* waveManager,Player* player, int towerDamage, int towerRange, int towerCost);
+    Tower( float shotSpeed, TextureManager* texturesIn, SoundManager* audio, WaveManager* waves,Player* owner, int towerDamage, int towerRange, int towerCost);
     virtual ~Tower() = default;
 
     sf::Sprite sprite;
@@ -47,7 +47,7 @@ public:
     void setPosition(float x, float y);
     sf::Vector2f& getPosition();
     void toggleRangeVisibility();
-    void handleMouseInteraction(const sf::Vector2f& mousePos);
+    void handleMouseInteraction(const sf::Vector2f& cursor);
 
     void checkCollisions();
     void updateProjectile(const float& dt);

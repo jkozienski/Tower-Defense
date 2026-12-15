@@ -2,7 +2,7 @@
 #include "entities/towers/Tower.h"
 class TowerLow : public Tower {
 public:
-    TowerLow( float projectileSpeed, TextureManager* textureManager, SoundManager* soundManager, WaveManager* waveManager, Player* player, int towerDamage, int towerRange, int towerCost);
+    TowerLow( float shotSpeed, TextureManager* texturesIn, SoundManager* audio, WaveManager* waves, Player* owner, int towerDamage, int towerRange, int towerCost);
     ~TowerLow();
 
     void displayInfo() const override;

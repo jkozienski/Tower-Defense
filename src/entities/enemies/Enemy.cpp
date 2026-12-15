@@ -1,7 +1,8 @@
 #include "entities/enemies/Enemy.h"
 
-Enemy::Enemy(const sf::Vector2f& startPos, int health, int maxHealth, int damage, float speed, int coins, int score ,Map* map, TextureManager* textureManager, Player* player)
-    : position(startPos), health(health), maxHealth(health), damage(damage), speed(speed), coins(coins), score(score), map(map), textureManager(textureManager),player(player)
+Enemy::Enemy(const sf::Vector2f& startPos, int initialHealth, int /*healthLimit*/, int baseDamage, float initialSpeed, int initialCoins, int initialScore ,Map* levelMap, TextureManager* texturesIn, Player* owner)
+    : position(startPos), textureManager(texturesIn), map(levelMap), player(owner),
+      health(initialHealth), maxHealth(initialHealth), damage(baseDamage), speed(initialSpeed), coins(initialCoins), score(initialScore)
 {
 
     this->isAlive = true;
@@ -88,17 +89,17 @@ sf::FloatRect Enemy::getGlobalBounds() const
     return this->sprite.getGlobalBounds();
 }
 
-void Enemy::moveToNextTile(const Map* map, const float& dt) {
-    float currPosX = round(this->getPosition().x);
-    float currPosY = round(this->getPosition().y);
+void Enemy::moveToNextTile(const Map* levelMap, const float& dt) {
+    float currPosX = std::round(this->getPosition().x);
+    float currPosY = std::round(this->getPosition().y);
 
     sf::Vector2f currentPosition = sf::Vector2f(currPosX, currPosY);
 
     this->movementSpeed = speed*dt*1000.f;
 
-    sf::Vector2f nextPositionRight = currentPosition + sf::Vector2f(map->getWidthTile(), 0.f);
+    sf::Vector2f nextPositionRight = currentPosition + sf::Vector2f(levelMap->getWidthTile(), 0.f);
 
-    if (nextPositionRight.x <= 0 || map->getTile(nextPositionRight.x / map->getWidthTile(), nextPositionRight.y / map->getHeightTile()) == 'X') {
+    if (nextPositionRight.x <= 0 || levelMap->getTile(nextPositionRight.x / levelMap->getWidthTile(), nextPositionRight.y / levelMap->getHeightTile()) == 'X') {
         this->shape.setPosition(this->position.x += this->movementSpeed, this->position.y);
         this->sprite.setPosition(this->position.x += this->movementSpeed, this->position.y);
 
@@ -106,9 +107,9 @@ void Enemy::moveToNextTile(const Map* map, const float& dt) {
     else {
 
         if (1) {
-            if (nextPositionRight.x >= 0 && nextPositionRight.x < map->getWidthMap() &&
-                nextPositionRight.y >= 0 && nextPositionRight.y < map->getHeightMap() &&
-                map->getTile(nextPositionRight.x / map->getWidthTile(), nextPositionRight.y / map->getHeightTile()) == 'T') {
+            if (nextPositionRight.x >= 0 && nextPositionRight.x < levelMap->getWidthMap() &&
+                nextPositionRight.y >= 0 && nextPositionRight.y < levelMap->getHeightMap() &&
+                levelMap->getTile(nextPositionRight.x / levelMap->getWidthTile(), nextPositionRight.y / levelMap->getHeightTile()) == 'T') {
 
                 this->shape.setPosition(this->position.x += this->movementSpeed, this->position.y);
                 this->sprite.setPosition(this->position.x += this->movementSpeed, this->position.y);
@@ -121,11 +122,11 @@ void Enemy::moveToNextTile(const Map* map, const float& dt) {
             }
         }
 
-        sf::Vector2f nextPositionDown = currentPosition + sf::Vector2f(0.f, map->getHeightTile());
+        sf::Vector2f nextPositionDown = currentPosition + sf::Vector2f(0.f, levelMap->getHeightTile());
         if (!movedUp) {
-            if (nextPositionDown.x >= 0 && nextPositionDown.x < map->getWidthMap() &&
-                nextPositionDown.y >= 0 && nextPositionDown.y < map->getHeightMap() &&
-                map->getTile(nextPositionDown.x / map->getWidthTile(), nextPositionDown.y / map->getHeightTile()) == 'T') {
+            if (nextPositionDown.x >= 0 && nextPositionDown.x < levelMap->getWidthMap() &&
+                nextPositionDown.y >= 0 && nextPositionDown.y < levelMap->getHeightMap() &&
+                levelMap->getTile(nextPositionDown.x / levelMap->getWidthTile(), nextPositionDown.y / levelMap->getHeightTile()) == 'T') {
 
                 this->shape.setPosition(this->position.x, this->position.y += this->movementSpeed);
                 this->sprite.setPosition(this->position.x, this->position.y += this->movementSpeed);
@@ -137,11 +138,11 @@ void Enemy::moveToNextTile(const Map* map, const float& dt) {
             }
         }
 
-        sf::Vector2f nextPositionUp = currentPosition - sf::Vector2f(0.f, map->getHeightTile());
+        sf::Vector2f nextPositionUp = currentPosition - sf::Vector2f(0.f, levelMap->getHeightTile());
         if (!movedDown) {
-            if (nextPositionUp.x >= 0 && nextPositionUp.x < map->getWidthMap() &&
-                nextPositionUp.y >= 0 && nextPositionUp.y < map->getHeightMap() &&
-                map->getTile(nextPositionUp.x / map->getWidthTile(), nextPositionUp.y / map->getHeightTile()) == 'T') {
+            if (nextPositionUp.x >= 0 && nextPositionUp.x < levelMap->getWidthMap() &&
+                nextPositionUp.y >= 0 && nextPositionUp.y < levelMap->getHeightMap() &&
+                levelMap->getTile(nextPositionUp.x / levelMap->getWidthTile(), nextPositionUp.y / levelMap->getHeightTile()) == 'T') {
 
                 this->shape.setPosition(this->position.x, this->position.y -= this->movementSpeed);
                 this->sprite.setPosition(this->position.x, this->position.y -= this->movementSpeed);
@@ -153,7 +154,7 @@ void Enemy::moveToNextTile(const Map* map, const float& dt) {
             }
         }
 
-        if (map->getTile(nextPositionRight.x / map->getWidthTile(), nextPositionRight.y / map->getHeightTile()) == 'E') {
+        if (levelMap->getTile(nextPositionRight.x / levelMap->getWidthTile(), nextPositionRight.y / levelMap->getHeightTile()) == 'E') {
             this->setPosition(nextPositionRight);
                 this->isFinished = true;
 

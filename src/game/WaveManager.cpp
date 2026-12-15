@@ -5,8 +5,8 @@
 
 #include <random>
 
-WaveManager::WaveManager(Map* map, Player* player, TextureManager* textureManager)
-    : textureManager(textureManager), map(map), player(player) {}
+WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn)
+    : textureManager(texturesIn), map(levelMap), player(owner) {}
 
 void WaveManager::generateWave(int minEasy, int maxEasy, int minMedium, int maxMedium, int minHard, int maxHard) {
     std::random_device rd;
@@ -26,30 +26,31 @@ void WaveManager::generateWave(int minEasy, int maxEasy, int minMedium, int maxM
     enemies.reserve(numMedium + numEasy + numHard);
 
     if (this->currentWaveNumber % 3 == 0) {
-        hpMid += this->currentWaveNumber*1.2f;
-        hpEasy += this->currentWaveNumber * 1.2f;
-        hpHard += this->currentWaveNumber * 1.2f;
+        const float bonus = static_cast<float>(currentWaveNumber) * 1.2f;
+        hpMid = static_cast<int>(static_cast<float>(hpMid) + bonus);
+        hpEasy = static_cast<int>(static_cast<float>(hpEasy) + bonus);
+        hpHard = static_cast<int>(static_cast<float>(hpHard) + bonus);
 
     }
 
     sf::Vector2f offset = sf::Vector2f(100.f, 0.f);
     sf::Vector2f currEnemyMidPos;
     for (int i = 0; i < numMedium; ++i) {
-        currEnemyMidPos = sf::Vector2f(map->getHeightTile() * 1.25f * -i, map->getWidthTile() * 2) - offset;
+        currEnemyMidPos = sf::Vector2f(map->getHeightTile() * 1.25f * -static_cast<float>(i), map->getWidthTile() * 2) - offset;
         enemies.push_back(std::make_unique<EnemyMedium>(
             currEnemyMidPos, hpMid, 100, 10, 0.08f, 9, 75, this->map, this->textureManager, this->player));
     }
 
     sf::Vector2f currEnemyEasyPos;
     for (int i = 1; i <= numEasy; ++i) {
-        currEnemyEasyPos = currEnemyMidPos + sf::Vector2f(map->getHeightTile() * 1.5f * -i, 0.f);
+        currEnemyEasyPos = currEnemyMidPos + sf::Vector2f(map->getHeightTile() * 1.5f * -static_cast<float>(i), 0.f);
         enemies.push_back(std::make_unique<EnemyEasy>(
             currEnemyEasyPos, hpEasy, 10, 10, 0.08f, 5, 50, this->map, this->textureManager, this->player));
     }
 
     sf::Vector2f currEnemyHardPos;
     for (int i = 1; i <= numHard; ++i) {
-        currEnemyHardPos = currEnemyEasyPos + sf::Vector2f(map->getHeightTile() * 1.5f * -i, 0.f);
+        currEnemyHardPos = currEnemyEasyPos + sf::Vector2f(map->getHeightTile() * 1.5f * -static_cast<float>(i), 0.f);
 
         enemies.push_back(std::make_unique<EnemyHard>(
             currEnemyHardPos, hpHard, 100, 10, 0.08f, 16, 100, this->map, this->textureManager, this->player));

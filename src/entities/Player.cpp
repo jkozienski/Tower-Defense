@@ -1,6 +1,6 @@
 #include "entities/Player.h"
 
-Player::Player(int health, int score, int coins ) : health(health), score(score), coins(coins) {
+Player::Player(int initialHealth, int initialScore, int initialCoins ) : health(initialHealth), score(initialScore), coins(initialCoins) {
 
 }
 

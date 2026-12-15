@@ -1,6 +1,6 @@
 #include "states/GameState.h"
 
-GameState::GameState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager) : State(window, textureManager, soundManager) {
+GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio) : State(renderWindow, texturesIn, audio) {
     prepareBackground("GameStateBG");
 
 	this->returnButton = std::make_unique<MenuUI>(font, sf::Vector2f(1, 1), sf::Vector2f(5.f, -2.f),
@@ -31,7 +31,7 @@ bool GameState::checkForDefeat(int elapsedSeconds) {
 }
 
 
-void GameState::updateKeybinds(const float& dt)
+void GameState::updateKeybinds(const float&)
 {
 	this->checkForQuit();
 

@@ -14,7 +14,7 @@ private:
 
     void loadAndSortScores();
 public:
-    HighScoresState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager);
+    HighScoresState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio);
     virtual ~HighScoresState();
 
     void initMainText();

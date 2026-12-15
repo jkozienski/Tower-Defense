@@ -1,7 +1,7 @@
 #include "core/State.h"
 
-State::State(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager)
-    : textureManager(textureManager), soundManager(soundManager), window(window), font(textureManager->getFont()) {}
+State::State(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio)
+    : textureManager(texturesIn), soundManager(audio), window(renderWindow), font(texturesIn->getFont()) {}
 
 void State::prepareBackground(const std::string& name) {
     const auto& texture = textureManager->getTexture(name);
@@ -26,7 +26,6 @@ void State::checkForQuit()
 void State::updateMousePos()
 {
 	this->TEMPmousePos = sf::Mouse::getPosition(*this->window);
-	this->mousePos.x = TEMPmousePos.x;
-	this->mousePos.y = TEMPmousePos.y;
+	mousePos = sf::Vector2f(TEMPmousePos);
 
 }

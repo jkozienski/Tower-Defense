@@ -1,10 +1,10 @@
 #include "entities/towers/TowerHigh.h"
 
-TowerHigh::TowerHigh( float projectileSpeed, TextureManager* textureManager, SoundManager* soundManager, WaveManager* waveManager, Player* player, int towerDamage, int towerRange, int towerCost)
-    : Tower(projectileSpeed, textureManager, soundManager,waveManager,player, towerDamage, towerRange, towerCost) {
+TowerHigh::TowerHigh( float shotSpeed, TextureManager* texturesIn, SoundManager* audio, WaveManager* waves, Player* owner, int towerDamage, int towerRange, int towerCost)
+    : Tower(shotSpeed, texturesIn, audio,waves,owner, towerDamage, towerRange, towerCost) {
     this->sprite.setTexture(this->textureManager->getTexture("TurretLVL3"));
 
-    this->rangeCoverage.setRadius(towerRange);
+    this->rangeCoverage.setRadius(static_cast<float>(towerRange));
     sf::Color rangeColor = sf::Color::Red;
     rangeColor.a = 32;
     this->rangeCoverage.setFillColor(rangeColor);
@@ -25,6 +25,5 @@ void TowerHigh::displayInfo() const
 void TowerHigh::updateMousePos(sf::RenderWindow* window)
 {
     this->TEMPmousePos = sf::Mouse::getPosition(*window);
-    this->mousePos.x = TEMPmousePos.x;
-    this->mousePos.y = TEMPmousePos.y;
+    mousePos = sf::Vector2f(TEMPmousePos);
 }

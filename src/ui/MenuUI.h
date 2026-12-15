@@ -10,9 +10,6 @@ private:
     enum class  uiEffect {uiDefault = 0, uiHover = 1, uiPressed = 2};
     sf::RectangleShape shape;
     sf::Text text;
-    sf::Color color;
-    sf::Vector2f position;
-    sf::Vector2f size;
 
     uiEffect uiEffect;
 

@@ -27,9 +27,9 @@ protected:
 	bool isAlive = true;
 	bool isFinished = false;
 
-	float currentDelay;
+	float currentDelay = 0.f;
 
-	float movementSpeed;
+	float movementSpeed = 0.f;
 	bool movedRight = false;
 	bool movedUp = false;
 	bool movedDown = false;
@@ -39,7 +39,7 @@ protected:
 	bool showHP = false;
 
 public:
-	Enemy(const sf::Vector2f& startPos, int health, int maxHealth, int damage, float speed, int coins, int score, Map* map, TextureManager* textureManager, Player* player);
+	Enemy(const sf::Vector2f& startPos, int initialHealth, int /*healthLimit*/, int baseDamage, float initialSpeed, int initialCoins, int initialScore, Map* levelMap, TextureManager* texturesIn, Player* owner);
 	virtual ~Enemy();
 
 	virtual void update(const float& dt) = 0;
@@ -64,6 +64,6 @@ public:
 	void toggleHealthVisibility();
 	void handleMouseInteraction(const sf::Vector2f& mousePos);
 	sf::FloatRect getGlobalBounds() const;
-	void moveToNextTile(const Map* map,const float& dt);
+	void moveToNextTile(const Map* levelMap,const float& dt);
 
 };

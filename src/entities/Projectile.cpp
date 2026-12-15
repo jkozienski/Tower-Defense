@@ -1,7 +1,7 @@
 #include "entities/Projectile.h"
 
-Projectile::Projectile(const sf::Texture& texture, sf::Vector2f startPosition, sf::Vector2f direction, float speed)
-    : sprite(texture), speed(speed), position(startPosition), direction(direction) {
+Projectile::Projectile(const sf::Texture& texture, sf::Vector2f startPosition, sf::Vector2f heading, float initialSpeed)
+    : sprite(texture), speed(initialSpeed), position(startPosition), direction(heading) {
     sprite.setPosition(position);
 }
 

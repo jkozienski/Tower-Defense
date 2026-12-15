@@ -1,12 +1,15 @@
 cmake_minimum_required(VERSION 3.24)
 project(TowerDefense LANGUAGES CXX)
-include(FetchContent)
-set(BUILD_SHARED_LIBS OFF)
-set(SFML_BUILD_NETWORK OFF)
-FetchContent_Declare(sfml
-    URL https://codeload.github.com/SFML/SFML/zip/refs/tags/2.6.1
-    URL_HASH SHA256=d7c4c524b4224dbc31f802a270f62503a3c37540897de06290d856a74d6faf7c)
-FetchContent_MakeAvailable(sfml)
+
+if(NOT MINGW OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT CMAKE_GENERATOR STREQUAL "Ninja")
+    message(FATAL_ERROR "Use 64-bit MinGW-w64 and Ninja (build.cmd).")
+endif()
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build configuration" FORCE)
+endif()
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+include(CTest)
+include(cmake/SFML.cmake)
 
 add_executable(TowerDefense
     src/core/Game.cpp
@@ -37,18 +40,27 @@ add_executable(TowerDefense
 target_include_directories(TowerDefense PRIVATE src)
 target_compile_features(TowerDefense PRIVATE cxx_std_20)
 target_link_libraries(TowerDefense PRIVATE sfml-graphics sfml-audio)
-if(MINGW)
-    target_link_options(TowerDefense PRIVATE -static)
-endif()
-file(COPY assets DESTINATION "${CMAKE_BINARY_DIR}")
-configure_file("${sfml_SOURCE_DIR}/extlibs/bin/x64/openal32.dll" openal32.dll COPYONLY)
+set_target_properties(TowerDefense PROPERTIES CXX_EXTENSIONS OFF)
+target_compile_options(TowerDefense PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+target_link_options(TowerDefense PRIVATE -static)
 
-# SFML 2.6.1 bundles FreeType and FLAC built against the older Windows CRT.
-# Import only the two missing symbols so the game keeps using UCRT.
-if(MINGW)
-    set(legacy "${CMAKE_BINARY_DIR}/sfml-crt")
-    file(WRITE "${legacy}.def" "LIBRARY msvcrt.dll\nEXPORTS\n_setjmp\n__iob_func\n")
-    execute_process(COMMAND "${CMAKE_DLLTOOL}" -d "${legacy}.def" -l "${legacy}.a"
-                    COMMAND_ERROR_IS_FATAL ANY)
-    target_link_libraries(sfml-audio INTERFACE "${legacy}.a")
+# Track assets independently of linking. Never copy or replace player scores.
+file(GLOB_RECURSE assets CONFIGURE_DEPENDS RELATIVE "${PROJECT_SOURCE_DIR}" "assets/*")
+foreach(asset IN LISTS assets)
+    set(output "${CMAKE_BINARY_DIR}/${asset}")
+    add_custom_command(OUTPUT "${output}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${PROJECT_SOURCE_DIR}/${asset}" "${output}"
+        DEPENDS "${PROJECT_SOURCE_DIR}/${asset}" VERBATIM)
+    list(APPEND runtime_files "${output}")
+endforeach()
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/openal32.dll"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${openal_dll}" "${CMAKE_BINARY_DIR}/openal32.dll"
+    DEPENDS "${openal_dll}" VERBATIM)
+add_custom_target(runtime_assets DEPENDS ${runtime_files} "${CMAKE_BINARY_DIR}/openal32.dll")
+add_dependencies(TowerDefense runtime_assets)
+
+if(BUILD_TESTING)
+    add_test(NAME runtime_assets COMMAND "${CMAKE_COMMAND}"
+        "-Dsource=${PROJECT_SOURCE_DIR}" "-Dopenal=${openal_dll}"
+        "-Dgame=$<TARGET_FILE:TowerDefense>" -P "${PROJECT_SOURCE_DIR}/cmake/CheckRuntime.cmake")
 endif()

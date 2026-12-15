@@ -17,7 +17,7 @@ private:
     void initOptionText();
 
 public:
-    OptionsState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager);
+    OptionsState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio);
     virtual ~OptionsState();
 
     void updateKeybinds(const float& dt) override;
