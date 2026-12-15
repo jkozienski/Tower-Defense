@@ -10,6 +10,10 @@
 
 class Enemy {
     friend struct GameTests;
+    friend class TrapField;
+    float frozen = 0, poisonTimer = 0;
+    int poisonTicks = 0;
+    std::size_t poisonSource = 0, lastTrigger = 0;
     DamageSink* feedback = nullptr;
 protected:
 	sf::RectangleShape shape;
@@ -58,7 +62,7 @@ public:
 	const sf::RectangleShape& getShape() const;
 	void setPosition(sf::Vector2f newPosition);
 	void setHealth(int newHealth);
-	void takeHit(int hundredths, DamageKind kind = DamageKind::Standard);
+	int takeHit(int hundredths, DamageKind kind = DamageKind::Standard);
     void setDamageSink(DamageSink* sink) { feedback = sink; }
     bool carriesUpgrade() const { return carrier; }
     void setCarrier(bool value) { carrier = value; }

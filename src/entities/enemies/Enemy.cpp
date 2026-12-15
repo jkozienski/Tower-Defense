@@ -53,13 +53,14 @@ void Enemy::setPosition(sf::Vector2f newPosition) {
 }
 
 void Enemy::setHealth(int newHealth) { health = newHealth*100; }
-void Enemy::takeHit(int hundredths, DamageKind kind) {
+int Enemy::takeHit(int hundredths, DamageKind kind) {
     const int before = health;
     health = std::max(0,health-hundredths);
     if (feedback && before > health) {
         const auto box = getGlobalBounds();
         feedback->report({box.left + box.width/2, box.top}, before-health, kind);
     }
+    return before-health;
 }
 void Enemy::setDamage(int newDamage){this->damage = newDamage;}
 void Enemy::setSpeed(float newSpeed){this->speed = newSpeed;}

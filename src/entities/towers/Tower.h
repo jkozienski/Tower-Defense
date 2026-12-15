@@ -6,6 +6,7 @@
 #include "resources/TextureManager.h"
 #include "resources/SoundManager.h"
 #include "game/WaveManager.h"
+#include "game/CombatStats.h"
 
 #include <iostream>
 #include <string>
@@ -19,6 +20,10 @@ class Tower
     void turnTowards(const Enemy& target, float dt);
     sf::Vector2f muzzle() const;
     void fire(const Enemy& target);
+    CombatStats combat;
+    int completedAtBuild;
+    struct Applied { upgrades::Card card; int amount; };
+    std::vector<Applied> applied;
 
 protected:
     sf::CircleShape shape;
@@ -58,6 +63,10 @@ public:
     float cooldown = 0;
     sf::Time fireInterval;
 
+    const CombatStats& stats() const { return combat; }
+    int builtForWave() const { return completedAtBuild + 1; }
+    int wavesSurvived() const { return waveManager->completedWaves() - completedAtBuild; }
+    const auto& upgradesTaken() const { return applied; }
     const auto& local() const { return bonuses; }
     bool apply(upgrades::Card card);
     int hitHundredths() const { return damage * (100 + bonuses[upgrades::Damage]); }

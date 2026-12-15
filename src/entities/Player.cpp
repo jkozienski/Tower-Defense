@@ -27,10 +27,12 @@ int Player::price(int base) const {
 }
 
 // Preserve fractional rewards even on low-value enemies.
-void Player::reward(int base, int percent) {
+int Player::reward(int base, int percent) {
     coinHundredths += base * (100 + percent);
-    increaseCoins(coinHundredths / 100);
+    const int paid = coinHundredths / 100;
+    increaseCoins(paid);
     coinHundredths %= 100;
+    return paid;
 }
 
 void Player::increaseHealth(int amount) { currentHP += std::clamp(amount,0,maxHP-currentHP); }

@@ -17,7 +17,7 @@ public:
     bool canApply(upgrades::Kind kind) const;
     bool apply(upgrades::Card card);
     int price(int base) const;
-    void reward(int base, int percent);
+    int reward(int base, int percent);
     void increaseHealth(int amount);
     void decreaseHealth(int amount);
     void increaseScore(int amount);

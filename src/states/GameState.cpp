@@ -78,6 +78,7 @@ void GameState::simulateFrame(double seconds) {
         waveManager->update(step);
         if (waveManager->choices()) {
             gameplayUI->pausePurchase();
+            gameplayUI->closeTrap();
             showGlobals = false;
             draft->prepare();
             accumulated = 0;
@@ -126,6 +127,7 @@ void GameState::update(const float& dt)
         return;
     }
     damageText.update(dt);
+    upgradeUI.updateHover(mousePos);
     const int previousWave = waveManager->getWaveNumber();
     simulateFrame(dt);
     if (waveManager->getWaveNumber() != previousWave) soundManager->getSound("NextWave").play();
@@ -167,7 +169,8 @@ void GameState::render(sf::RenderTarget* target)
         return;
     }
 
-	this->waveManager->render(target);
+    gameplayUI->drawTraps(*target);
+    this->waveManager->render(target);
 
     if (!draft->active()) gameplayUI->render(target);
 	for (const auto& tower : towers) {
@@ -177,7 +180,8 @@ void GameState::render(sf::RenderTarget* target)
     else for (const auto& enemy : waveManager->getEnemies()) enemy->drawHealthOnHover(*target, mousePos);
     damageText.render(*target);
     if (!draft->active()) gameplayUI->renderOverlay(target);
-    if (!gameplayUI->placing()) upgradeUI.render(*target,mousePos,*draft,towers,*player,waveManager->choices(),showGlobals);
+    if (!gameplayUI->placing() && !gameplayUI->showingTrap()) upgradeUI.render(*target,mousePos,*draft,towers,*player,waveManager->choices(),showGlobals);
+    if (!draft->active()) gameplayUI->drawInfo(*target);
     menu.render(target);
     if (paused) renderPause(*target);
 }
@@ -273,12 +277,18 @@ void GameState::handleInput(sf::Event& e) {
     }
     if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::Escape) {
         if (gameplayUI && gameplayUI->placing()) gameplayUI->cancelPurchase();
+        else if (gameplayUI && gameplayUI->showingTrap()) gameplayUI->closeTrap();
+        else if (upgradeUI.inspecting()) upgradeUI.closeStats();
         else next = {Screen::Menu};
         return;
     }
     if (e.type == sf::Event::KeyReleased && e.key.code == sf::Keyboard::F3) debug = !debug;
     if (!preview && !draft->active() && e.type == sf::Event::KeyReleased && e.key.code == sf::Keyboard::G)
+    {
+        upgradeUI.closeStats();
+        gameplayUI->closeTrap();
         showGlobals = !showGlobals;
+    }
     if (e.type != sf::Event::MouseButtonPressed || e.mouseButton.button != sf::Mouse::Left) return;
     if (!preview) {
         if (menu.contains(window->mapPixelToCoords({e.mouseButton.x,e.mouseButton.y}))) {
@@ -287,6 +297,17 @@ void GameState::handleInput(sf::Event& e) {
             gameplayUI->pollInput(false);
             soundManager->getSound("ButtonClick").play();
             return;
+        }
+        if (!draft->active() && !gameplayUI->placing()) {
+            const auto click = window->mapPixelToCoords({e.mouseButton.x,e.mouseButton.y});
+            const bool handled = gameplayUI->showingTrap()
+                ? gameplayUI->inspectTrap(click) || upgradeUI.inspect(click,towers)
+                : upgradeUI.inspect(click,towers) || gameplayUI->inspectTrap(click);
+            if (handled) {
+                showGlobals = false;
+                waitForMouseUp = true;
+                return;
+            }
         }
         if (draft->active() && upgradeUI.click(window->mapPixelToCoords({e.mouseButton.x,e.mouseButton.y}),*draft,towers)) {
             soundManager->getSound("ButtonClick").play();

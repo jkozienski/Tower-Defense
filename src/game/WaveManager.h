@@ -1,6 +1,7 @@
 #pragma once
 #include "entities/enemies/Enemy.h"
 
+#include "game/TrapField.h"
 #include <memory>
 #include <vector>
 
@@ -15,12 +16,14 @@ class WaveManager {
     Difficulty level;
     int pending = 0;
     int currentWaveNumber = 0;
+    int completed = 0;
     static constexpr double breakDuration = balance::breakSeconds;
     double intermission = 0;
 
     void generateWave();
 
 public:
+    TrapField traps;
     WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, DamageSink* sink = nullptr);
 
     [[nodiscard]] bool getWaveExists() const { return !enemies.empty(); }
@@ -28,6 +31,7 @@ public:
         return static_cast<float>(intermission / breakDuration);
     }
     [[nodiscard]] int secondsUntilWave() const;
+    [[nodiscard]] int completedWaves() const { return completed; }
     [[nodiscard]] int getWaveNumber() const { return currentWaveNumber; }
 
     // Enemy references are valid only until the next wave update.

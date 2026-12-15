@@ -5,7 +5,34 @@
 
 enum class Difficulty { Easy, Medium, Hard };
 
+enum class TrapKind { Slow, Barricade, Spike, Poison, Mine, Freeze, Count };
+
 namespace balance {
+struct TrapSpec {
+    const char* name;
+    int price;
+    float cooldown;
+    int damage;
+    float duration;
+    int hp;
+    float radius;
+    int waves; // 0 for HP-based structures
+};
+// Seconds, HP and logical pixels. Poison damage is per tick.
+inline constexpr std::array<TrapSpec,static_cast<std::size_t>(TrapKind::Count)> traps{{
+    {"Slow Trap",40,0,0,0,0,0,1},
+    {"Barricade",75,0,0,0,12,0,0},
+    {"Spike Trap",60,1.15f,8,0,0,0,2},
+    {"Poison Trap",90,1.5f,2,3,0,0,2},
+    {"Explosive Mine",50,0,28,0,0,112,1},
+    {"Freeze Trap",120,4.5f,0,1.25f,0,0,2}
+}};
+constexpr const TrapSpec& trap(TrapKind k) { return traps[static_cast<std::size_t>(k)]; }
+inline constexpr float slowFactor = 0.55f;
+inline constexpr float poisonPeriod = 0.5f;
+inline constexpr float barricadeHitPeriod = 0.5f;
+inline constexpr float queueSpacing = 46.f;
+
 struct TowerStats { int price, damage, radius, delayMs; };
 inline constexpr std::array<TowerStats,3> towers{{
     {50,3,120,425}, {125,13,176,758}, {225,7,158,200}

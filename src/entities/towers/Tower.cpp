@@ -2,12 +2,14 @@
 #include <numbers>
 
 Tower::Tower( float shotSpeed, TextureManager* texturesIn, SoundManager* audio, WaveManager* waves,Player* owner, int towerDamage, int towerRange, int towerCost)
-    : player(owner), waveManager(waves), textureManager(texturesIn), soundManager(audio),
+    : completedAtBuild(waves->completedWaves()), player(owner), waveManager(waves), textureManager(texturesIn), soundManager(audio),
       damage(towerDamage), range(towerRange), cost(towerCost), projectileSpeed(shotSpeed) {}
 
 bool Tower::apply(upgrades::Card card) {
     if (!card.local() || !bonuses.available(card.kind)) return false;
+    const int old = bonuses[card.kind];
     bonuses.add(card);
+    applied.push_back({card,bonuses[card.kind]-old});
     if (card.kind == upgrades::Range) {
         rangeCoverage.setRadius(radius());
         setPosition(position.x,position.y);
@@ -71,6 +73,7 @@ void Tower::fire(const Enemy& target) {
 
     projectile.emplace(textureManager->getTexture("Projectile1"),
                        sf::Vector2f(position.x + 16.f, position.y), direction, projectileSpeed, muzzle());
+    ++combat.shots;
     cooldown = interval();
 }
 
@@ -105,14 +108,10 @@ void Tower::checkCollisions() {
 
         projectile.reset();
         const bool crit = waveManager->critical(bonuses[upgrades::Critical]);
-        enemy->takeHit(hitHundredths() * (crit ? upgrades::criticalMultiplier : 1),
-                       crit ? DamageKind::Critical : DamageKind::Standard);
-        if (enemy->getHealth() <= 0) {
-            enemy->setAlive(false);
-            if (soundManager) soundManager->getSound("TankExplosion").play();
-            player->increaseScore(enemy->getScore());
-            player->reward(enemy->getCoins(),bonuses[upgrades::Bounty]);
-        }
+        const bool killed = combat.hit(*enemy,hitHundredths() * (crit ? upgrades::criticalMultiplier : 1),
+                                       crit ? DamageKind::Critical : DamageKind::Standard,
+                                       *player,bonuses[upgrades::Bounty]);
+        if (killed && soundManager) soundManager->getSound("TankExplosion").play();
         break;
     }
 }

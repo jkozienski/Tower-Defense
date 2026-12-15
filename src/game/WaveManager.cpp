@@ -7,7 +7,7 @@
 #include <cmath>
 
 WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, DamageSink* sink)
-    : feedback(sink), textureManager(texturesIn), map(levelMap), player(owner), level(difficulty) {}
+    : feedback(sink), textureManager(texturesIn), map(levelMap), player(owner), level(difficulty), traps(*levelMap) {}
 
 void WaveManager::generateWave() {
     const auto wave = balance::wave(level,currentWaveNumber);
@@ -51,6 +51,7 @@ int WaveManager::secondsUntilWave() const {
 }
 
 void WaveManager::update(const float& dt) {
+    traps.update(dt,enemies,*player,feedback);
     if (enemies.empty()) {
         if (intermission > 0 && player->getHealth() > 0) {
             intermission -= dt;
@@ -60,7 +61,6 @@ void WaveManager::update(const float& dt) {
     }
 
     for (const auto& enemy : enemies) {
-        enemy->update(dt);
         if (!enemy->getAlive() && !enemy->getFinished() && enemy->getHealth() == 0
             && enemy->carriesUpgrade()) ++pending;
     }
@@ -70,6 +70,8 @@ void WaveManager::update(const float& dt) {
         return !enemy->getAlive() || enemy->getFinished();
     });
     if (enemies.empty() && player->getHealth() > 0) {
+        ++completed;
+        traps.finishWave();
         player->reward(balance::profile(level).waveReward,player->globals()[upgrades::Income]);
         if (!pending) intermission = breakDuration;
     }

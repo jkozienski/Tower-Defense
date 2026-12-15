@@ -22,6 +22,9 @@ add_library(TowerDefenseCore STATIC
     src/entities/enemies/EnemyHard.cpp
     src/entities/enemies/EnemyMedium.cpp
     src/entities/towers/Tower.cpp
+    src/game/CombatStats.cpp
+    src/game/TrapField.cpp
+    src/ui/TrapUI.cpp
     src/entities/towers/TowerHigh.cpp
     src/entities/towers/TowerLow.cpp
     src/entities/towers/TowerMid.cpp
@@ -74,7 +77,7 @@ game_executable(TowerDefense src/main.cpp)
 
 if(BUILD_TESTING)
     game_executable(GameTests tests/GameTests.cpp)
-    foreach(scenario IN ITEMS display upgrades gui routes player waves combat scores lifecycle)
+    foreach(scenario IN ITEMS display upgrades gui routes player waves combat traps scores lifecycle)
         add_test(NAME ${scenario} COMMAND GameTests ${scenario})
         set_tests_properties(${scenario} PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
     endforeach()

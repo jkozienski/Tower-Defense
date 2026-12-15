@@ -58,6 +58,7 @@ GameplayUI::GameplayUI(sf::RenderWindow* renderWindow, TextureManager* texturesI
     initCoinSprite();
     initWaveSprite();
     initTurretSprites();
+    initTrapIcons();
 }
 
 void GameplayUI::updateMousePos()
@@ -152,11 +153,23 @@ std::unique_ptr<Tower> GameplayUI::createTower(std::size_t index) const {
 }
 
 void GameplayUI::refreshSites(const std::vector<std::unique_ptr<Tower>>& towers) {
-    // The board is static until this purchase finishes. Batch the free tiles once.
     freeCells.clear();
     buildSites.clear();
     const auto size = map->getSize();
     const float w = map->getWidthTile(), h = map->getHeightTile();
+    auto add = [&](sf::FloatRect cell) {
+        freeCells.push_back(cell);
+        const float l = cell.left+2, r = cell.left+w-2, top = cell.top+2, bottom = cell.top+h-2;
+        for (auto v : {sf::Vector2f(l,top),sf::Vector2f(r,top),sf::Vector2f(r,bottom),sf::Vector2f(l,bottom)})
+            buildSites.append(sf::Vertex(v,trapTab ? sf::Color(12,169,121,125) : sf::Color(24,146,69,55)));
+    };
+    if (trapTab) {
+        const auto& field = waveManager->traps;
+        for (std::size_t i=1; i+1<map->waypoints().size(); ++i)
+            if (field.available(i,static_cast<TrapKind>(*selection),waveManager->getEnemies()))
+                add(field.cell(i));
+        return;
+    }
     for (int row = 0; row < size.y; ++row) {
         for (int col = 0; col < size.x; ++col) {
             const float x = static_cast<float>(col), y = static_cast<float>(row);
@@ -165,16 +178,13 @@ void GameplayUI::refreshSites(const std::vector<std::unique_ptr<Tower>>& towers)
             if (std::any_of(towers.begin(),towers.end(),[&](const auto& t){
                 return t->footprint().intersects(cell);
             })) continue;
-            freeCells.push_back(cell);
-            const float l = cell.left+2, r = cell.left+w-2, top = cell.top+2, bottom = cell.top+h-2;
-            for (auto v : {sf::Vector2f(l,top),sf::Vector2f(r,top),sf::Vector2f(r,bottom),sf::Vector2f(l,bottom)})
-                buildSites.append(sf::Vertex(v,{24,146,69,55}));
+            add(cell);
         }
     }
 }
 
 bool GameplayUI::canBuy() const {
-    return selection && targetCell && player->getCoins()+paid >= prices[*selection];
+    return selection && targetCell && player->getCoins()+paid >= itemPrice(*selection);
 }
 
 void GameplayUI::updatePlacement(float dt) {
@@ -190,7 +200,7 @@ void GameplayUI::updatePlacement(float dt) {
         const auto offset = mousePos-center(*hovered);
         if (offset.x*offset.x + offset.y*offset.y <= balance::snapRadius*balance::snapRadius)
             targetCell = *hovered;
-        if (previous) {
+        if (previous && (!trapTab || std::find(freeCells.begin(),freeCells.end(),*previous) != freeCells.end())) {
             const auto delta = mousePos-center(*previous);
             if (std::abs(delta.x) < previous->width/2 + balance::snapHysteresis &&
                 std::abs(delta.y) < previous->height/2 + balance::snapHysteresis)
@@ -213,26 +223,35 @@ void GameplayUI::updatePlacement(float dt) {
 
 void GameplayUI::buyTower(std::vector<std::unique_ptr<Tower>>& towers, float dt) {
     if (turretSelected()) {
-        for (std::size_t i = 0; i < menuTowers.size(); ++i) {
-            if (!menuTowers[i].getGlobalBounds().contains(mousePos)) continue;
+        if (sf::FloatRect(316,539,320,34).contains(mousePos)) {
+            cancelPurchase();
+            trapTab = mousePos.x >= 476;
+            closeTrap();
+            return;
+        }
+        for (std::size_t i=0; i<(trapTab ? trapIcons.size() : menuTowers.size()); ++i) {
+            if (!itemBox(i).contains(mousePos)) continue;
             player->increaseCoins(paid);
             clearSelection();
+            closeTrap();
             selection = i;
-            paid = player->getCoins() >= prices[i] ? prices[i] : 0;
+            const int price = itemPrice(i);
+            paid = player->getCoins() >= price ? price : 0;
             player->decreaseCoins(paid);
-            preview.setTexture(textureManager->getTexture(textures[i]),true);
-            preview.setOrigin(24,32);
-            const float radius = static_cast<float>(balance::towers[i].radius);
+            preview.setTexture(trapTab ? trapIcons[i] : textureManager->getTexture(textures[i]),true);
+            preview.setOrigin(24,trapTab ? 24.f : 32.f);
+            const float radius = trapTab ? balance::traps[i].radius : static_cast<float>(balance::towers[i].radius);
             previewRange.setRadius(radius);
             previewRange.setOrigin(radius,radius);
             previewRange.setPointCount(64);
             previewRange.setOutlineThickness(-2);
             highlight.setOutlineThickness(-3);
-            refreshSites(towers);
+            if (!trapTab) refreshSites(towers);
             break;
         }
     }
     if (!selection) return;
+    if (trapTab) refreshSites(towers);
     updatePlacement(dt);
     const bool valid = canBuy();
     const sf::Color tint = valid ? sf::Color(30,232,88) : sf::Color(255,52,55);
@@ -246,10 +265,16 @@ void GameplayUI::buyTower(std::vector<std::unique_ptr<Tower>>& towers, float dt)
         highlight.setPosition(targetCell->left,targetCell->top);
     }
     if (!turretSelected() || !valid) return;
-    auto tower = createTower(*selection);
-    tower->setPosition(targetCell->left,targetCell->top);
-    towers.push_back(std::move(tower));
-    player->decreaseCoins(prices[*selection]-paid);
+    if (trapTab) {
+        auto& field = waveManager->traps;
+        const auto i = field.indexAt({targetCell->left+targetCell->width/2,targetCell->top+targetCell->height/2});
+        if (!field.place(i,static_cast<TrapKind>(*selection),waveManager->getEnemies())) return;
+    } else {
+        auto tower = createTower(*selection);
+        tower->setPosition(targetCell->left,targetCell->top);
+        towers.push_back(std::move(tower));
+    }
+    player->decreaseCoins(itemPrice(*selection)-paid);
     clearSelection();
     soundManager->getSound("TowerBuy").play();
 }
@@ -258,7 +283,7 @@ void GameplayUI::renderPlacement(sf::RenderTarget& target) const {
     if (!selection) return;
     target.draw(buildSites);
     if (!previewVisible) return;
-    target.draw(previewRange);
+    if (previewRange.getRadius() > 0) target.draw(previewRange);
     if (targetCell) target.draw(highlight);
     target.draw(preview);
 }
@@ -277,12 +302,6 @@ void GameplayUI::initTexts() {
     this->playerHealthText.setFillColor(sf::Color::Black);
     this->playerHealthText.setPosition(viewport.x * 0.018f, viewport.y * 0.742f);
 
-    this->turretBuyMenuText.setString("Buy:");
-    this->turretBuyMenuText.setFont(this->font);
-    this->turretBuyMenuText.setCharacterSize(40);
-    this->turretBuyMenuText.setFillColor(sf::Color::Black);
-    this->turretBuyMenuText.setPosition(viewport.x * 0.25f, viewport.y * 0.742f);
-
     this->playerCoinsText.setString("Coins:");
     this->playerCoinsText.setFont(this->font);
     this->playerCoinsText.setCharacterSize(40);
@@ -296,10 +315,9 @@ void GameplayUI::initTexts() {
     this->coinAmount.setPosition(viewport.x * 0.55f, viewport.y * 0.835f);
 
     for (std::size_t i = 0; i < prices.size(); ++i) {
-        auto& label = turretCostText.emplace_back(std::to_string(prices[i]), font, 20);
+        auto& label = turretCostText.emplace_back(std::to_string(prices[i]),font,16);
         label.setFillColor(sf::Color::Yellow);
-        label.setPosition(viewport.x * 0.269f + static_cast<float>(i) * 1.8f * map->getHeightTile(),
-                          viewport.y * 0.9303f);
+        label.setPosition(itemBox(i).left+41,678);
     }
 
     this->waveNumberText.setString("Wave: ");
@@ -335,32 +353,17 @@ void GameplayUI::initTexts() {
 
 void GameplayUI::initTurretSprites()
 {
-    const sf::Vector2f viewport(window->getView().getSize());
-    float scale = 1.8f;
-
-    for (std::size_t i = 0; i < menuTowers.size(); ++i) {
+    for (std::size_t i=0; i<menuTowers.size(); ++i) {
         menuTowers[i].setTexture(textureManager->getTexture(textures[i]));
-        menuTowers[i].setScale(scale, scale);
-        menuTowers[i].setPosition(viewport.x * 0.25f + static_cast<float>(i) * scale * map->getHeightTile(),
-                                  viewport.y * 0.683f + map->getHeightTile() * scale);
+        menuTowers[i].setScale(1.5f,1.5f);
+        menuTowers[i].setPosition(itemBox(i).left+16,578);
     }
 }
 
-void GameplayUI::initCoinSprite()
-{
-    const sf::Vector2f viewport(window->getView().getSize());
-   sf::Sprite coin(this->textureManager->getTexture("Coin"));
-   float spaceBtwn = 1.8f;
-    coin.setScale(1.4f, 1.4f);
-    for (size_t i = 0; i < 3; i++)
-    {
-        coin.setPosition(viewport.x * 0.25f + static_cast<float>(i) * spaceBtwn * this->map->getHeightTile(), (viewport.y * 0.865f) + this->map->getHeightTile());
-        this->coinSprite.push_back(coin);
-    }
-    coin.setScale(3.5f, 3.5f);
-    coin.setPosition(viewport.x * 0.5f, viewport.y * 0.83f);
-    this->coinSprite.push_back(coin);
-
+void GameplayUI::initCoinSprite() {
+    coinSprite.setTexture(textureManager->getTexture("Coin"));
+    coinSprite.setScale(3.5f,3.5f);
+    coinSprite.setPosition(648,598);
 }
 
 void GameplayUI::initWaveSprite()
@@ -409,6 +412,7 @@ void GameplayUI::pollInput(bool enabled) {
 }
 
 void GameplayUI::update(std::vector<std::unique_ptr<Tower>>& towers, float dt) {
+    if (inspectedTrap && !waveManager->traps.at(inspectedTrap)) closeTrap();
     this->updateHealth();
     if (RightMouseClick()) cancelPurchase();
     else buyTower(towers,dt);
@@ -437,7 +441,7 @@ void GameplayUI::update(std::vector<std::unique_ptr<Tower>>& towers, float dt) {
 void GameplayUI::render(sf::RenderTarget* target) {
     target->draw(this->playerCoinsText);
     target->draw(this->playerHealthText);
-    target->draw(this->turretBuyMenuText);
+    drawShop(*target);
     target->draw(this->coinAmount);
     if (this->waveManager->getWaveExists() == false) {
         this->startGameText.setFillColor(sf::Color::Yellow);
@@ -449,19 +453,10 @@ void GameplayUI::render(sf::RenderTarget* target) {
     }
     target->draw(this->waveNumber);
 
-    for (auto& turretCost : this->turretCostText)
-    {
-        target->draw(turretCost);
-    }
-
     for (auto& health : this->healthSprites) {
         target->draw(health);
     }
-    for (auto& coin : this->coinSprite) {
-        target->draw(coin);
-    }
-
-    for (const auto& icon : menuTowers) target->draw(icon);
+    target->draw(coinSprite);
 }
 
 void GameplayUI::renderOverlay(sf::RenderTarget* target) {

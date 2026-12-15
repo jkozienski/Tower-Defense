@@ -34,7 +34,6 @@ private:
     sf::Text playerCoinsText;
     sf::Text coinAmount;
     sf::Text playerHealthText;
-    sf::Text turretBuyMenuText;
     sf::Text waveNumberText;
     sf::Text startGameText;
     sf::Text waveNumber;
@@ -42,7 +41,7 @@ private:
     sf::Text scoreText;
     std::vector<sf::Text> turretCostText;
 
-    std::vector<sf::Sprite> coinSprite;
+    sf::Sprite coinSprite;
     std::vector<sf::Sprite> healthSprites;
     sf::Sprite waveIconSprite;
 
@@ -61,6 +60,14 @@ private:
     TextureManager* textureManager;
     SoundManager* soundManager;
     std::array<sf::Sprite, 3> menuTowers;
+    std::array<sf::Texture,balance::traps.size()> trapIcons;
+    bool trapTab = false;
+    std::size_t inspectedTrap = 0;
+    void initTrapIcons();
+    void drawShop(sf::RenderTarget& target) const;
+    sf::FloatRect itemBox(std::size_t i) const;
+    int itemPrice(std::size_t i) const;
+    sf::FloatRect infoBox(std::size_t i) const;
     std::optional<std::size_t> selection;
     sf::Sprite preview;
     sf::CircleShape previewRange;
@@ -99,6 +106,11 @@ public:
 
     bool placing() const { return selection.has_value(); }
     void cancelPurchase();
+    bool inspectTrap(sf::Vector2f pos);
+    bool showingTrap() const { return inspectedTrap != 0; }
+    void closeTrap() { inspectedTrap = 0; }
+    void drawTraps(sf::RenderTarget& target) const;
+    void drawInfo(sf::RenderTarget& target) const;
     void renderPlacement(sf::RenderTarget& target) const;
     void pausePurchase();
     void pollInput(bool enabled);

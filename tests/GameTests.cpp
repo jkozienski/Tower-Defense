@@ -589,7 +589,267 @@ struct GameTests {
         }
     }
 
+    void trapsTest() {
+        using enum TrapKind;
+        auto& play = start();
+        auto& w = *play.waveManager;
+        auto& ui = *play.gameplayUI;
+        auto& field = w.traps;
+        const auto& route = play.map->waypoints();
+        auto click = [&](sf::Vector2f pos) {
+            ui.mousePos = pos;
+            ui.mouseLeftPressedLastFrame = true;
+            ui.mouseLeftPressed = false;
+            ui.update(play.towers);
+        };
+        auto capture = [&](const char* file) {
+            if (!std::getenv("TD_GUI_CAPTURE")) return;
+            sf::RenderTexture target;
+            CHECK(target.create(1296,720));
+            play.render(&target);
+            target.display();
+            CHECK(target.getTexture().copyToImage().saveToFile(file));
+        };
+        click({545,550});
+        CHECK(ui.trapTab && !ui.placing());
+        CHECK(!field.place(0,Barricade,w.enemies));
+        CHECK(!field.place(route.size()-1,Barricade,w.enemies));
+        CHECK(play.player->apply({upgrades::Discount,2}));
+        int budget = play.player->getCoins();
+        for (std::size_t k=0;k<balance::traps.size();++k) {
+            auto rect = ui.itemBox(k);
+            click({rect.left+10,rect.top+10});
+            CHECK(ui.placing() && ui.paid == play.player->price(balance::traps[k].price));
+            budget -= ui.paid;
+            click({72,72});
+            CHECK(ui.placing() && !ui.canBuy());
+            if (k) {
+                click(route[1]);
+                CHECK(!ui.canBuy() && ui.placing());
+            }
+            click(route[1+k]);
+            CHECK(!ui.placing() && field.at(1+k)->kind == static_cast<TrapKind>(k));
+            CHECK(play.player->getCoins() == budget && play.towers.empty());
+        }
+        capture("traps.png");
+        CHECK(ui.inspectTrap(route[2]) && ui.showingTrap());
+        capture("barricade.png");
+        CHECK(ui.inspectTrap(route[2]) && !ui.showingTrap());
+        click({330,585});
+        click({350,550});
+        CHECK(!ui.trapTab && !ui.placing() && budget == play.player->getCoins());
+        w.startNewWave();
+        constexpr float step = static_cast<float>(balance::tick);
+        auto advance = [&](int ticks) { for (int i=0;i<ticks;++i) w.update(step); };
+        advance(36);
+        CHECK(field.at(1)->triggers == 1 && w.enemies.front()->travelled < 44);
+        advance(200);
+        CHECK(field.at(2) && field.at(2)->hp < balance::trap(Barricade).hp);
+        for (std::size_t i=1;i<w.enemies.size();++i)
+            CHECK(w.enemies[i-1]->travelled-w.enemies[i]->travelled >= balance::queueSpacing-0.01);
+        advance(600);
+        CHECK(!field.at(2));
+        advance(2400);
+        CHECK(!w.getWaveExists() && w.completedWaves()==1);
+        CHECK(!field.at(5) && field.at(3)->combat.damageHundredths>0);
+        CHECK(field.at(4)->triggers && field.at(6)->triggers);
+        CHECK(!field.at(1) && field.available(1,Slow,w.enemies));
+        CHECK(field.at(3)->wavesLeft==1 && field.at(4)->wavesLeft==1 && field.at(6)->wavesLeft==1);
+        {
+            auto& match = start();
+            auto& waves = *match.waveManager;
+            auto& traps = waves.traps;
+            auto place = [&](std::size_t i, TrapKind kind) { CHECK(traps.place(i,kind,waves.enemies)); };
+            auto finish = [&] {
+                for (auto& unit : waves.enemies) unit->setAlive(false);
+                waves.update(step);
+                CHECK(!waves.getWaveExists());
+            };
+            place(2,Barricade);
+            place(3,Spike);
+            place(4,Mine);
+            waves.update(1.f);
+            CHECK(traps.at(3)->wavesLeft==2);
+            waves.startNewWave();
+            place(5,Slow);
+            CHECK(match.gameplayUI->inspectTrap(match.map->waypoints()[5]));
+            finish();
+            match.gameplayUI->update(match.towers);
+            CHECK(!match.gameplayUI->showingTrap());
+            CHECK(!traps.at(4) && !traps.at(5) && traps.at(3)->wavesLeft==1);
+            place(5,Poison);
+            waves.update(5.f);
+            CHECK(traps.at(5)->wavesLeft==2 && traps.at(3)->wavesLeft==1);
+            waves.startNewWave();
+            finish();
+            CHECK(!traps.at(3) && traps.at(5)->wavesLeft==1);
+            CHECK(traps.at(2)->hp==balance::trap(Barricade).hp);
+            place(3,Freeze);
+            CHECK(traps.at(3)->wavesLeft==2);
+        }
+        for (auto kind : {Spike,Poison,Freeze,Mine,Barricade}) {
+            auto& gameState = start();
+            auto& waves = *gameState.waveManager;
+            auto& traps = waves.traps;
+            waves.startNewWave();
+            auto& units = waves.enemies;
+            auto& first = *units[0];
+            first.setHealth(100);
+            units[1]->setHealth(100);
+            CHECK(traps.place(2,kind,units));
+            auto ticks = [&](int n) { for (int i=0;i<n;++i) waves.update(step); };
+            ticks(40);
+            CHECK(!traps.place(1,Barricade,units));
+            ticks(40);
+            if (kind==Spike) {
+                CHECK(first.getHealth()==92 && traps.at(2)->cooldown>0);
+                ticks(60);
+                CHECK(units[1]->getHealth()==100);
+            } else if (kind==Poison) {
+                ticks(380);
+                CHECK(first.getHealth()==88 && first.poisonTicks==0);
+                CHECK(traps.at(2)->combat.damageHundredths>=1200);
+            } else if (kind==Mine) {
+                CHECK(!traps.at(2) && first.getHealth()==72 && units[1]->getHealth()==72);
+                CHECK(traps.place(2,Slow,units));
+            } else if (kind==Freeze) {
+                const auto stopped = first.travelled;
+                ticks(80);
+                CHECK(first.frozen>0 && first.travelled==stopped);
+                ticks(120);
+                CHECK(first.travelled>stopped && traps.at(2)->cooldown>0);
+            } else {
+                CHECK(first.travelled<51 && traps.at(2)->hp<balance::trap(Barricade).hp);
+                ticks(750);
+                CHECK(!traps.at(2) && first.travelled>100);
+            }
+        }
+        {
+            auto& match = start();
+            auto& waves = *match.waveManager;
+            waves.startNewWave();
+            waves.enemies.resize(1);
+            auto& carrier = *waves.enemies.front();
+            carrier.setCarrier(true);
+            carrier.setHealth(1);
+            const int expected = match.player->getCoins()+carrier.getCoins()+balance::profile(match.level).waveReward;
+            CHECK(waves.traps.place(1,Mine,waves.enemies));
+            match.simulateFrame(0.5);
+            CHECK(waves.choices()==1 && match.draft->active() && match.player->getCoins()==expected);
+            CHECK(!waves.traps.at(1) && waves.secondsUntilWave()==0);
+        }
+        {
+            auto& match = start();
+            auto& waves = *match.waveManager;
+            const auto& points = match.map->waypoints();
+            std::size_t corner = 1;
+            while (corner+1<points.size() && points[corner+1].y==points.front().y) ++corner;
+            CHECK(corner+2<points.size());
+            CHECK(waves.traps.place(corner+1,Barricade,waves.enemies));
+            waves.startNewWave();
+            const auto& front = *waves.enemies[0];
+            for (int i=0; i<1500 && waves.traps.at(corner+1)->triggers<2; ++i) waves.update(step);
+            CHECK(waves.traps.at(corner+1)->triggers==2);
+            CHECK(std::abs(front.travelled-match.map->cumulativeDistances()[corner])<0.01);
+            CHECK(front.sprite.getRotation()==(points[corner+1].y>points[corner].y ? 90.f : 270.f));
+            for (int i=0; i<750; ++i) waves.update(step);
+            CHECK(!waves.traps.at(corner+1) && front.travelled>match.map->cumulativeDistances()[corner+1]);
+        }
+        for (auto level : {Difficulty::Easy,Difficulty::Medium,Difficulty::Hard}) {
+            double progress = -1;
+            for (int fps : {30,60,144,240}) {
+                GameState run(&game.window,&game.textureManager,&game.soundManager);
+                run.level = level;
+                run.regenerate(MapGenerationConfig::preset(level,1234));
+                run.begin();
+                auto& waves = *run.waveManager;
+                CHECK(waves.traps.place(1,Slow,waves.enemies));
+                CHECK(waves.traps.place(2,Poison,waves.enemies));
+                CHECK(waves.traps.place(3,Freeze,waves.enemies));
+                CHECK(waves.traps.place(5,Barricade,waves.enemies));
+                waves.startNewWave();
+                for (int f=0;f<fps*3;++f) run.simulateFrame(1.0/fps);
+                const auto& unit = *waves.enemies[0];
+                if (progress<0) progress=unit.travelled;
+                CHECK(std::abs(progress-unit.travelled)<0.001 && unit.poisonTicks>0);
+                CHECK(waves.traps.at(5)->hp<balance::trap(Barricade).hp);
+            }
+        }
+    }
+
+    void individualStats() {
+        auto& play = start();
+        auto& waves = *play.waveManager;
+        auto& owner = *play.player;
+        auto& ui = *play.gameplayUI;
+        play.towers.push_back(ui.createTower(0));
+        auto& a = *play.towers.front();
+        a.setPosition(96,96);
+        waves.startNewWave();
+        play.towers.push_back(ui.createTower(0));
+        auto& b = *play.towers.back();
+        b.setPosition(192,96);
+        CHECK(a.builtForWave() == 1 && b.wavesSurvived() == 0);
+        auto& target = *waves.enemies[0];
+        target.setHealth(4);
+        const auto initial = owner.getCoins();
+        CHECK(a.apply({upgrades::Damage,0}));
+        for (int i=0; i<10; ++i) CHECK(b.apply({upgrades::Critical,2}));
+        CHECK(b.apply({upgrades::Bounty,2}));
+        auto shoot = [&](Tower& t) {
+            t.fire(target);
+            target.setPosition(t.projectile->getPosition());
+            t.checkCollisions();
+        };
+        CHECK(play.upgradeUI.inspect({210,120},play.towers));
+        sf::RenderTexture panel;
+        CHECK(panel.create(1296,720));
+        auto renderPanel = [&] {
+            panel.clear();
+            play.render(&panel);
+            panel.display();
+            return panel.getTexture().copyToImage();
+        };
+        auto before = renderPanel();
+        shoot(a);
+        CHECK(a.stats().shots == 1 && a.stats().damageHundredths == 309 && a.stats().kills == 0);
+        shoot(b);
+        auto after = renderPanel();
+        bool changed = false;
+        for (unsigned y=360; y<390; ++y)
+            for (unsigned x=705; x<750; ++x)
+                changed |= before.getPixel(x,y) != after.getPixel(x,y);
+        CHECK(changed && play.upgradeUI.inspecting());
+        if (std::getenv("TD_GUI_CAPTURE")) CHECK(after.saveToFile("tower-combat.png"));
+        CHECK(b.stats().criticalHits == 1 && b.stats().kills == 1 && b.stats().damageHundredths == 91);
+        CHECK(b.stats().coins == 8 && owner.getCoins() == initial+8 && a.stats().coins == 0);
+        CHECK(!a.combat.hit(target,500,DamageKind::Poison,owner,0));
+        CHECK(a.stats().kills == 0 && a.stats().damageHundredths == 309);
+        for (int i=1; i<=2; ++i) {
+            auto& victim = *waves.enemies[static_cast<std::size_t>(i)];
+            victim.setHealth(2);
+            CHECK(!a.combat.hit(victim,125,DamageKind::Explosion,owner,0));
+            CHECK(b.combat.hit(victim,100,DamageKind::Poison,owner,20));
+        }
+        CHECK(a.stats().damageHundredths == 559 && b.stats().damageHundredths == 241);
+        CHECK(b.stats().kills == 3 && b.stats().coins == owner.getCoins()-initial);
+        CHECK(b.stats().criticalHits == 1 && b.stats().shots == 1);
+        for (auto& enemy : waves.enemies) enemy->setAlive(false);
+        waves.update(0.f);
+        waves.update(0.f);
+        CHECK(a.wavesSurvived() == 1 && b.wavesSurvived() == 1);
+        auto next = ui.createTower(0);
+        CHECK(next->wavesSurvived() == 0 && next->builtForWave() == 2);
+        CHECK(next->apply({upgrades::Range,0}));
+        for (int i=0; i<4; ++i) CHECK(next->apply({upgrades::Range,2}));
+        CHECK(next->upgradesTaken().back().amount == 10);
+        auto& fresh = start();
+        auto clean = fresh.gameplayUI->createTower(0);
+        CHECK(clean->stats().shots == 0 && clean->stats().kills == 0 && clean->wavesSurvived() == 0);
+    }
+
     void combat() {
+        individualStats();
         towerRotation();
         placementPreview();
         magneticPlacement();
@@ -821,7 +1081,21 @@ struct GameTests {
         }
         CHECK(w.secondsUntilWave() == 30 && !play.draft->active());
         play.mousePos = {160,70};
+        click(160,70);
+        CHECK(play.upgradeUI.inspecting());
         capture("upgrade-stats");
+        click(160,70);
+        CHECK(!play.upgradeUI.inspecting());
+        click(160,70);
+        CHECK(play.upgradeUI.inspecting());
+        click(65,70);
+        CHECK(play.upgradeUI.inspecting());
+        click(160,70);
+        CHECK(play.upgradeUI.inspecting());
+        click(1208,527);
+        capture("stats-page-two");
+        click(1226,84);
+        CHECK(!play.upgradeUI.inspecting());
         while (p.apply({Capacity,2})) {}
         while (p.apply({Discount,2})) {}
         CHECK(p.getMaxHP() == hpLimit && p.price(50) == 30 && p.price(1) == minimumPrice);
@@ -1121,6 +1395,7 @@ int main(int argc, char** argv) try {
     else if (scenario == "gui") tests.gui();
     else if (scenario == "routes") tests.routes();
     else if (scenario == "waves") tests.waves();
+    else if (scenario == "traps") tests.trapsTest();
     else if (scenario == "combat") tests.combat();
     else if (scenario == "scores") tests.scores();
     else if (scenario == "lifecycle") tests.lifecycle();
