@@ -7,7 +7,7 @@ Build and run from the project root in PowerShell. Repeat with Debug in both com
 ctest --test-dir build/Release --output-on-failure
 ```
 
-The player unit test runs without opening a window. The six game integration tests
+The player unit test runs without opening a window. The seven game integration tests
 require a desktop with OpenGL and audio. They open windows briefly. Leave input
 idle during the run. The scores test uses a new directory inside the build tree.
 The runtime_assets check verifies the deployed files.
@@ -43,6 +43,27 @@ for 400 seeds per level in table order. Forced fallback tests log two warnings,
 including one intentionally missing file. The fallback uses assets/maps/map.txt
 independently of difficulty limits.
 
+## Upgrade checks
+
+In each wave one random enemy has a golden halo. Each remaining enemy has
+a 5% chance to carry another choice. Escapes give no choice. Kill a carrier
+and finish the wave to select a card. Click a highlighted tower for Local
+effects. Global effects apply immediately. The 30-second break starts after
+the last assignment. Hover over a tower for its stats or press G for global
+bonuses. Selecting an upgrade refunds any unplaced purchase when the draft opens.
+
+Balance settings are in `src/game/Upgrades.h`. Percent bonuses add against
+base stats. Critical hits deal double damage. Each surviving wave pays 20
+base coins before the draft, so a new income bonus applies to future waves.
+Fractional coin rewards carry over. Tower prices round to the nearest whole
+coin. Healing and capacity respect the HP cap. Near any cap the actual gain
+is limited to the remaining room. If fewer than three effects are still
+usable, only those are shown. An exhausted pool resumes play automatically.
+
+Run `ctest --test-dir build/Release -V -R upgrades` to check the draft,
+stacking, HP, payout and rarity distribution. Set TD_GUI_CAPTURE=1 to save
+sample renders in the build directory.
+
 ## Manual session
 
 Record the commit, configuration, Windows version, GPU, session length and failures.
@@ -52,7 +73,7 @@ so that submitting scores does not affect the player's leaderboard.
 - [ ] Launch the game. Check the icon, background, font, music and responsive menu.
 - [ ] Open each menu entry and return. Verify hover and click feedback.
 - [ ] Adjust volume in Options. Listen for changes to music and effects after returning.
-- [ ] Start a game. Expect 10 HP, 500 coins, zero score and no placed towers.
+- [ ] Start a game. Expect 5 HP, 500 coins, zero score and no placed towers.
 - [ ] Buy each tower. Verify costs of 50, 125 and 225 coins. Reject unaffordable purchases.
 - [ ] Try a path tile and an occupied tile. Cancel with right click and verify one refund.
 - [ ] Place towers on free tiles and hover over them to check the range overlay.

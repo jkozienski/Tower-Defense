@@ -12,14 +12,14 @@ GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn,
       reroll(font,{548,572,390,68},"Reroll Map",36),
       startButton(font,{965,572,300,68},"Start",44,sf::Color::Yellow),
       back(font,{1005,642,220,44},"Return",32),
-      previewHint("",font,18) {
+      previewHint("",font,18), upgradeUI(*texturesIn) {
     previewHint.setPosition(42,652);
     previewHint.setFillColor(sf::Color::Black);
     prepareBackground("GameStateBG");
 
 	this->returnButton = std::make_unique<MenuUI>(font, sf::FloatRect(0,0,48,48), "X", 42);
 
-	this->player = std::make_unique<Player>(10, 0, 500);
+	this->player = std::make_unique<Player>(upgrades::initialHP, 0, 500);
 
     seed = std::random_device{}();
     if (const char* value = std::getenv("TD_SEED")) {
@@ -81,9 +81,15 @@ void GameState::update(const float& dt)
     waveManager->update(dt);
     if (waveManager->getWaveNumber() != previousWave) soundManager->getSound("NextWave").play();
 
-    gameplayUI->pollInput(inputEnabled);
+    if (waveManager->choices() && !draft->active()) {
+        gameplayUI->pausePurchase();
+        showGlobals = false;
+        draft->prepare();
+    }
+    if (waitForMouseUp && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) waitForMouseUp = false;
+    gameplayUI->pollInput(inputEnabled && !draft->active() && !waitForMouseUp);
     for (const auto& tower : towers) {
-        tower->update(dt);
+        if (!draft->active()) tower->update(dt);
         tower->handleMouseInteraction(mousePos);
     }
     gameplayUI->update(towers);
@@ -124,12 +130,13 @@ void GameState::render(sf::RenderTarget* target)
 
 	this->waveManager->render(target);
 
-	gameplayUI->render(target);
+    if (!draft->active()) gameplayUI->render(target);
 	for (const auto& tower : towers) {
 		tower->render(target);
 	}
     for (const auto& enemy : waveManager->getEnemies()) enemy->drawHealthOnHover(*target, mousePos);
-    gameplayUI->renderOverlay(target);
+    if (!draft->active()) gameplayUI->renderOverlay(target);
+    upgradeUI.render(*target,mousePos,*draft,towers,*player,waveManager->choices(),showGlobals);
 }
 
 void GameState::regenerate(const MapGenerationConfig& config, const std::string& fallback) {
@@ -162,13 +169,23 @@ void GameState::begin() {
     if (!preview || !map) return;
     waveManager = std::make_unique<WaveManager>(map.get(),player.get(),textureManager);
     gameplayUI = std::make_unique<GameplayUI>(window,textureManager,soundManager,waveManager.get(),player.get(),map.get());
+    draft = std::make_unique<UpgradeDraft>(*player,*waveManager,towers);
     preview = false;
     gameClock.restart();
 }
 
 void GameState::handleInput(sf::Event& e) {
     if (e.type == sf::Event::KeyReleased && e.key.code == sf::Keyboard::F3) debug = !debug;
-    if (!preview || e.type != sf::Event::MouseButtonPressed || e.mouseButton.button != sf::Mouse::Left) return;
+    if (!preview && !draft->active() && e.type == sf::Event::KeyReleased && e.key.code == sf::Keyboard::G)
+        showGlobals = !showGlobals;
+    if (e.type != sf::Event::MouseButtonPressed || e.mouseButton.button != sf::Mouse::Left) return;
+    if (!preview) {
+        if (draft->active() && upgradeUI.click(window->mapPixelToCoords({e.mouseButton.x,e.mouseButton.y}),*draft,towers)) {
+            soundManager->getSound("ButtonClick").play();
+            waitForMouseUp = true;
+        }
+        return;
+    }
     const auto pos = window->mapPixelToCoords({e.mouseButton.x,e.mouseButton.y});
     if (back.contains(pos)) {
         next = {Screen::Menu};

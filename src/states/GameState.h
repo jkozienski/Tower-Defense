@@ -1,6 +1,7 @@
 #pragma once
 #include "core/State.h"
 #include "ui/MenuUI.h"
+#include "ui/UpgradeUI.h"
 #include "entities/enemies/Enemy.h"
 #include "ui/GameplayUI.h"
 #include "entities/Projectile.h"
@@ -31,7 +32,11 @@ private:
 	std::vector<std::unique_ptr<Tower>> towers;
 	std::unique_ptr<GameplayUI> gameplayUI;
 
-	sf::Clock gameClock;
+    UpgradeUI upgradeUI;
+    std::unique_ptr<UpgradeDraft> draft;
+    bool showGlobals = false;
+    bool waitForMouseUp = false;
+    sf::Clock gameClock;
 	int lastHealthCheckSecond = 0;
 
 	[[nodiscard]] bool checkForDefeat(int elapsedSeconds);

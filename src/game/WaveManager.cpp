@@ -10,8 +10,7 @@ WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesI
     : textureManager(texturesIn), map(levelMap), player(owner) {}
 
 void WaveManager::generateWave(int minEasy, int maxEasy, int minMedium, int maxMedium, int minHard, int maxHard) {
-    std::random_device rd;
-    std::mt19937 gen(rd());
+    auto& gen = rng;
 
     std::uniform_int_distribution<> distEasy(minEasy + this->currentWaveNumber, maxEasy + this->currentWaveNumber);
     std::uniform_int_distribution<> distMedium(minMedium + this->currentWaveNumber, maxMedium + this->currentWaveNumber);
@@ -50,10 +49,22 @@ void WaveManager::generateWave(int minEasy, int maxEasy, int minMedium, int maxM
             spawn, hpHard, 100, 10, 160.f, 16, 100, map, textureManager, player));
         spawn.x -= map->getWidthTile()*1.5f;
     }
+    const auto guaranteed = std::uniform_int_distribution<std::size_t>(0,enemies.size()-1)(rng);
+    std::bernoulli_distribution extra(upgrades::extraCarrierChance);
+    for (std::size_t i = 0; i < enemies.size(); ++i)
+        enemies[i]->setCarrier(i == guaranteed || extra(rng));
+}
+
+bool WaveManager::critical(int chance) {
+    return chance > 0 && std::uniform_int_distribution<int>(1,100)(rng) <= chance;
+}
+
+void WaveManager::resolveChoice() {
+    if (choices() && --pending == 0) intermission = breakDuration;
 }
 
 void WaveManager::startNewWave() {
-    if (getWaveExists()) return;
+    if (getWaveExists() || pending || player->getHealth() <= 0) return;
 
     intermission = 0;
     ++currentWaveNumber;
@@ -75,17 +86,30 @@ void WaveManager::update(const float& dt) {
 
     for (const auto& enemy : enemies) {
         enemy->update(dt);
+        if (!enemy->getAlive() && !enemy->getFinished() && enemy->getHealth() == 0
+            && enemy->carriesUpgrade()) ++pending;
     }
 
     // Preserve spawn order: towers select the first enemy within range.
     std::erase_if(enemies, [](const auto& enemy) {
         return !enemy->getAlive() || enemy->getFinished();
     });
-    if (enemies.empty() && player->getHealth() > 0) intermission = breakDuration;
+    if (enemies.empty() && player->getHealth() > 0) {
+        player->reward(upgrades::waveReward,player->globals()[upgrades::Income]);
+        if (!pending) intermission = breakDuration;
+    }
 }
 
 void WaveManager::render(sf::RenderTarget* target) {
     for (const auto& enemy : enemies) {
+        if (enemy->carriesUpgrade()) {
+            sf::CircleShape halo(28.f,20);
+            halo.setPosition(enemy->getPosition()-sf::Vector2f(4,4));
+            halo.setFillColor({255,211,38,100});
+            halo.setOutlineThickness(3);
+            halo.setOutlineColor({255,207,0});
+            target->draw(halo);
+        }
         enemy->render(target);
     }
 }

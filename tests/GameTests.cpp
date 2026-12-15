@@ -179,7 +179,7 @@ struct GameTests {
         CHECK(enemy.getPosition()+offset == (points[12]+points[13])/2.f);
         enemy.update(50);
         enemy.update(50);
-        CHECK(enemy.getFinished() && enemy.getPathProgress() == 1 && play.player->getHealth() == 9);
+        CHECK(enemy.getFinished() && enemy.getPathProgress() == 1 && play.player->getHealth() == 4);
     }
 
     void waves() {
@@ -190,6 +190,8 @@ struct GameTests {
             manager.startNewWave();
             manager.startNewWave();
             CHECK(manager.getWaveNumber() == n);
+            CHECK(std::any_of(manager.getEnemies().begin(),manager.getEnemies().end(),
+                              [](const auto& u) { return u->carriesUpgrade(); }));
             auto& enemies = manager.getEnemies();
             int counts[3]{};
             int previous = 0;
@@ -214,11 +216,13 @@ struct GameTests {
         auto& fresh = start();
         auto& path = *fresh.waveManager;
         path.startNewWave();
+        fresh.player->apply({upgrades::Capacity,2});
+        fresh.player->apply({upgrades::Capacity,2});
         const int count = static_cast<int>(path.getEnemies().size());
         for (int frame = 0; frame < 3600 && path.getWaveExists(); ++frame)
             path.update(1.f / 60.f);
         CHECK(!path.getWaveExists());
-        CHECK(fresh.player->getHealth() == 10 - count);
+        CHECK(fresh.player->getHealth() == fresh.player->getMaxHP() - count);
         CHECK(path.secondsUntilWave() == 30);
         path.update(15.f);
         fresh.gameplayUI->update(fresh.towers);
@@ -369,6 +373,126 @@ struct GameTests {
         fs::remove(scratch);
     }
 
+    void upgradesTest() {
+        using namespace upgrades;
+        std::mt19937 rng(23);
+        std::array<int,3> rolls{};
+        for (int i = 0; i < 10000; ++i) {
+            auto cards = draw(rng,[](Kind) { return true; });
+            CHECK(cards.size() == 3);
+            CHECK(cards[0].kind != cards[1].kind && cards[1].kind != cards[2].kind && cards[0].kind != cards[2].kind);
+            for (auto c : cards) ++rolls[c.rarity];
+        }
+        for (std::size_t i = 0; i < rolls.size(); ++i)
+            CHECK(std::abs(rolls[i] - weights[i]*300) < 600);
+        std::cout << "Rarity counts: " << rolls[0] << " " << rolls[1] << " " << rolls[2] << std::endl;
+        auto& play = start();
+        auto& p = *play.player;
+        auto& w = *play.waveManager;
+        auto& ui = *play.gameplayUI;
+        auto capture = [&](const std::string& name) {
+            if (!std::getenv("TD_GUI_CAPTURE")) return;
+            sf::RenderTexture target;
+            CHECK(target.create(1296,720));
+            play.render(&target);
+            target.display();
+            CHECK(target.getTexture().copyToImage().saveToFile(name+".png"));
+        };
+        CHECK(p.getMaxHP() == 5 && p.getHealth() == 5 && !p.canApply(Heal));
+        p.decreaseHealth(2);
+        CHECK(p.apply({Capacity,1}) && p.getMaxHP() == 7 && p.getHealth() == 5);
+        CHECK(p.apply({Heal,2}) && p.getHealth() == 7);
+        purchases(play);
+        for (auto& t : play.towers) {
+            const float radius = t->radius(), interval = t->interval();
+            int hit = t->hitHundredths();
+            CHECK(t->apply({Damage,0}) && t->apply({Damage,1}));
+            CHECK(t->hitHundredths() == hit*108/100);
+            CHECK(t->apply({Range,2}) && std::abs(t->radius()-radius*1.15f) < 0.001f);
+            CHECK(t->rangeCoverage.getRadius() == t->radius());
+            CHECK(t->apply({Speed,2}) && t->interval() < interval);
+            CHECK(!t->apply({Heal,1}));
+        }
+        CHECK(p.apply({Discount,2}) && p.price(50) == 45);
+        CHECK(p.apply({Income,1}));
+        ui.update(play.towers);
+        CHECK(ui.prices[0] == 45 && ui.turretCostText[0].getString() == "45");
+        CHECK(ui.healthSprites.size() == 7);
+        w.startNewWave();
+        auto& units = w.getEnemies();
+        CHECK(std::any_of(units.begin(),units.end(),[](auto& u){return u->carriesUpgrade();}));
+        for (auto& unit : units) unit->setCarrier(false);
+        auto& tower = *play.towers.front();
+        for (int i = 0; i < 10; ++i) CHECK(tower.apply({Critical,2}));
+        CHECK(!tower.apply({Critical,0}) && w.critical(100) && !w.critical(0));
+        CHECK(tower.apply({Bounty,2}));
+        for (int i = 0; i < 2; ++i) {
+            auto& u = *units[i];
+            u.setCarrier(true);
+            u.setHealth(6);
+            tower.fire(u);
+            auto hit = tower.projectile->getPosition();
+            u.setPosition(hit);
+            tower.checkCollisions();
+            CHECK(!u.getAlive());
+        }
+        CHECK(p.getCoins() == 121);
+        w.update(0);
+        CHECK(!w.choices() && w.getWaveExists());
+        units.front()->setCarrier(true);
+        units.front()->update(100);
+        for (auto& u : units) u->setAlive(false);
+        play.setInputEnabled(false);
+        play.update(0);
+        CHECK(w.choices() == 2 && p.getCoins() == 143);
+        CHECK(play.draft->cards().size() == 3);
+        capture("upgrade-cards");
+        auto click = [&](int x, int y) {
+            sf::Event e{};
+            e.type = sf::Event::MouseButtonPressed;
+            e.mouseButton = {sf::Mouse::Left,x,y};
+            play.handleInput(e);
+        };
+        while (w.choices()) {
+            int before = w.choices();
+            w.startNewWave();
+            play.update(120.f);
+            CHECK(w.getWaveNumber() == 1 && w.secondsUntilWave() == 0);
+            auto card = play.draft->cards().front();
+            click(260,300);
+            if (card.local()) {
+                CHECK(play.draft->selected());
+                capture("upgrade-target");
+                click(800,450);
+                CHECK(w.choices() == before && w.secondsUntilWave() == 0);
+                auto& chosen = *play.towers[1];
+                int old = chosen.local()[card.kind];
+                click(160,70);
+                CHECK(chosen.local()[card.kind] > old);
+            }
+            CHECK(w.choices() == before-1);
+        }
+        CHECK(w.secondsUntilWave() == 30 && !play.draft->active());
+        play.mousePos = {160,70};
+        capture("upgrade-stats");
+        while (p.apply({Capacity,2})) {}
+        while (p.apply({Discount,2})) {}
+        CHECK(p.getMaxHP() == hpLimit && p.price(50) == minimumPrice);
+        p.decreaseHealth(3);
+        ui.update(play.towers);
+        CHECK(ui.healthSprites.size() == hpLimit);
+        for (const auto& heart : ui.healthSprites) {
+            auto b = heart.getGlobalBounds();
+            CHECK(b.left+b.width < 320 && b.top+b.height < 720);
+        }
+        CHECK(ui.healthSprites.back().getTexture() == &game.textureManager.getTexture("HPnull"));
+        play.showGlobals = true;
+        capture("upgrade-globals");
+        auto& fresh = start();
+        CHECK(fresh.player->getMaxHP() == initialHP && fresh.player->getHealth() == initialHP);
+        CHECK(fresh.player->price(50) == 50 && fresh.waveManager->choices() == 0);
+    }
+
     void gui() {
         sf::RenderTexture target;
         auto capture = [&](const std::string& name) {
@@ -439,7 +563,7 @@ struct GameTests {
     void lifecycle() {
         for (int i = 0; i < 3; ++i) {
             auto& play = start();
-            CHECK(play.player->getHealth() == 10 && play.towers.empty());
+            CHECK(play.player->getHealth() == upgrades::initialHP && play.towers.empty());
             play.waveManager->startNewWave();
             game.render();
             CHECK(!play.checkForDefeat(1));
@@ -471,7 +595,8 @@ int main(int argc, char** argv) try {
         return 0;
     }
     GameTests tests;
-    if (scenario == "gui") tests.gui();
+    if (scenario == "upgrades") tests.upgradesTest();
+    else if (scenario == "gui") tests.gui();
     else if (scenario == "routes") tests.routes();
     else if (scenario == "waves") tests.waves();
     else if (scenario == "combat") tests.combat();

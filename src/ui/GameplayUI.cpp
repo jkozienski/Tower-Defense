@@ -2,7 +2,7 @@
 #include "ui/GameplayUI.h"
 
 namespace {
-constexpr std::array prices{50, 125, 225};
+
 constexpr std::array textures{"TurretLVL1", "TurretLVL2", "TurretLVL3"};
 }
 
@@ -52,7 +52,7 @@ GameplayUI::GameplayUI(sf::RenderWindow* renderWindow, TextureManager* texturesI
                 hourglass.append(sf::Vertex(p+offset,color));
         }
     }
-    initHealthSprites();
+    updateHealth();
     initCoinSprite();
     initWaveSprite();
     initTurretSprites();
@@ -79,6 +79,13 @@ bool GameplayUI::RightMouseClick()
 }
 
 void GameplayUI::updateCoinAmount() {
+    for (std::size_t i = 0; i < prices.size(); ++i) {
+        const int price = player->price(upgrades::prices[i]);
+        if (price != prices[i]) {
+            prices[i] = price;
+            turretCostText[i].setString(std::to_string(price));
+        }
+    }
     if (displayedCoins != player->getCoins()) {
         displayedCoins = player->getCoins();
         coinAmount.setString(std::to_string(displayedCoins));
@@ -87,7 +94,8 @@ void GameplayUI::updateCoinAmount() {
     for (std::size_t i = 0; i < menuTowers.size(); ++i) {
         if (menuTowers[i].getGlobalBounds().contains(mousePos) && player->getCoins() >= prices[i]) {
             selection = i;
-            player->decreaseCoins(prices[i]);
+            paid = prices[i];
+            player->decreaseCoins(paid);
             return;
         }
     }
@@ -96,33 +104,39 @@ void GameplayUI::updateCoinAmount() {
 void GameplayUI::cancelPurchase() {
     if (!selection) return;
     soundManager->getSound("Cancel").play();
-    player->increaseCoins(prices[*selection]);
+    player->increaseCoins(paid);
     selection.reset();
     preview = {};
 }
 
-void GameplayUI::updateHealth()
-{
-    int health = this->player->getHealth();
-    if (health == displayedHealth) return;
-    displayedHealth = health;
-    for (int i = 0; i < 5; ++i) {
-        if (health >= 2) {
-            this->healthSprites[i].setTexture(this->textureManager->getTexture("HPfull"));
-            health -= 2;
-
-        }
-        else if (health == 1) {
-            this->healthSprites[i].setTexture(this->textureManager->getTexture("HPhalf"));
-
-            health -= 1;
-        }
-        else {
-
-            this->healthSprites[i].setTexture(this->textureManager->getTexture("HPnull"));
-        }
+void GameplayUI::pausePurchase() {
+    if (selection) {
+        player->increaseCoins(paid);
+        selection.reset();
+        preview = {};
     }
+    pollInput(false);
+}
 
+void GameplayUI::updateHealth() {
+    const int count = player->getMaxHP();
+    if (displayedHealth == player->getHealth() && static_cast<int>(healthSprites.size()) == count) return;
+    displayedHealth = player->getHealth();
+    healthSprites.resize(static_cast<std::size_t>(count));
+    // Fit a grid inside the HP panel, preserving square pixels and gaps.
+    int columns = 1, step = 0;
+    for (int n = 1; n <= count; ++n) {
+        const int cell = std::min({50,280/n,112/((count+n-1)/n)});
+        if (cell > step) { columns = n; step = cell; }
+    }
+    for (int i = 0; i < count; ++i) {
+        auto& heart = healthSprites[i];
+        auto& texture = textureManager->getTexture(i < displayedHealth ? "HPfull" : "HPnull");
+        heart.setTexture(texture,true);
+        const float scale = static_cast<float>(step-2)/static_cast<float>(texture.getSize().x);
+        heart.setScale(scale,scale);
+        heart.setPosition(23.f+static_cast<float>(i%columns*step),584.f+static_cast<float>(i/columns*step));
+    }
 }
 
 std::unique_ptr<Tower> GameplayUI::createTower(std::size_t index) const {
@@ -225,16 +239,6 @@ void GameplayUI::initTexts() {
     this->startGameText.setCharacterSize(40);
     this->startGameText.setFillColor(sf::Color::Black);
     this->startGameText.setPosition(viewport.x * 0.728f, viewport.y * 0.742f);
-}
-
-void GameplayUI::initHealthSprites() {
-    const sf::Vector2f viewport(window->getView().getSize());
-
-    for (int i = 0; i < 5; ++i) {
-        sf::Sprite sprite(this->textureManager->getTexture("HPfull"));
-        sprite.setPosition(viewport.x * 0.018f + static_cast<float>(i) * 50, viewport.y * 0.81f);
-        this->healthSprites.push_back(sprite);
-    }
 }
 
 void GameplayUI::initTurretSprites()

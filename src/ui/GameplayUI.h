@@ -70,7 +70,8 @@ private:
     bool isHoveringIcon=false;
 
     void initTexts();
-    void initHealthSprites();
+    std::array<int,3> prices = upgrades::prices;
+    int paid = 0;
     void initTurretSprites();
     void initCoinSprite();
     void initWaveSprite();
@@ -87,6 +88,7 @@ public:
     bool turretSelected() const;
     void checkWaveButton();
 
+    void pausePurchase();
     void pollInput(bool enabled);
     [[nodiscard]] sf::Vector2f cursorPosition() const { return mousePos; }
     void update(std::vector<std::unique_ptr<Tower>>& towers);

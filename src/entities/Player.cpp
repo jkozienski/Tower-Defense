@@ -1,44 +1,40 @@
 #include "entities/Player.h"
 
-Player::Player(int initialHealth, int initialScore, int initialCoins ) : health(initialHealth), score(initialScore), coins(initialCoins) {
+using namespace upgrades;
 
+Player::Player(int hp, int points, int money)
+    : currentHP(std::clamp(hp,1,hpLimit)), maxHP(currentHP), score(points), coins(money) {}
+
+bool Player::canApply(Kind kind) const {
+    if (kind == Heal) return currentHP < maxHP;
+    if (kind == Capacity) return maxHP < hpLimit;
+    return kind >= Heal && bonuses.available(kind);
 }
 
-int Player::getHealth() const {
-    return health;
+bool Player::apply(Card card) {
+    if (!canApply(card.kind)) return false;
+    if (card.kind == Heal) increaseHealth(card.amount());
+    else if (card.kind == Capacity) {
+        const int change = std::min(hpLimit - maxHP, card.amount());
+        maxHP += change;
+        currentHP += change;
+    } else bonuses.add(card);
+    return true;
 }
 
-int Player::getScore() const {
-    return score;
+int Player::price(int base) const {
+    return std::max(minimumPrice,(base * (100 - bonuses[Discount]) + 50)/100);
 }
 
-int Player::getCoins() const {
-    return coins;
+// Preserve fractional rewards even on low-value enemies.
+void Player::reward(int base, int percent) {
+    coinHundredths += base * (100 + percent);
+    increaseCoins(coinHundredths / 100);
+    coinHundredths %= 100;
 }
 
-void Player::increaseHealth(int amount) {
-    health += amount;
-}
-
-void Player::decreaseHealth(int amount) {
-
-    health -= amount;
-    if (health < 0) {
-        health = 0;
-    }
-}
-
-void Player::increaseScore(int amount) {
-    score += amount;
-}
-
-void Player::increaseCoins(int amount) {
-    coins += amount;
-}
-
-void Player::decreaseCoins(int amount) {
-    coins -= amount;
-    if (coins < 0) {
-        coins = 0;
-    }
-}
+void Player::increaseHealth(int amount) { currentHP += std::clamp(amount,0,maxHP-currentHP); }
+void Player::decreaseHealth(int amount) { currentHP -= std::clamp(amount,0,currentHP); }
+void Player::increaseScore(int amount) { score += amount; }
+void Player::increaseCoins(int amount) { coins += amount; }
+void Player::decreaseCoins(int amount) { coins = std::max(0,coins-amount); }

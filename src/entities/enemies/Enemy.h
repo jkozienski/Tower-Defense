@@ -19,7 +19,8 @@ protected:
 	Map* map;
 	Player* player;
 
-	int health;
+	int health; // hundredths of an HP, so small bonuses are never rounded away
+    bool carrier = false;
 	int maxHealth;
 	int damage;
 	float speed;
@@ -54,7 +55,9 @@ public:
 	const sf::RectangleShape& getShape() const;
 	void setPosition(sf::Vector2f& position);
 	void setHealth(int newHealth);
-	void decreaseHealth(int amount);
+	void takeHit(int hundredths);
+    bool carriesUpgrade() const { return carrier; }
+    void setCarrier(bool value) { carrier = value; }
 
 	void setDamage(int newDamage);
 	void setSpeed(float newSpeed);

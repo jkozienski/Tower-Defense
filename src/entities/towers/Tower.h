@@ -29,6 +29,7 @@ protected:
     WaveManager* waveManager;
     TextureManager* textureManager;
     SoundManager* soundManager;
+    upgrades::Modifiers bonuses;
     int damage;
     int range;
     int cost;
@@ -54,6 +55,11 @@ public:
     sf::Clock fireClock;
     sf::Time fireInterval;
 
+    const auto& local() const { return bonuses; }
+    bool apply(upgrades::Card card);
+    int hitHundredths() const { return damage * (100 + bonuses[upgrades::Damage]); }
+    float radius() const { return static_cast<float>(range)*bonuses.factor(upgrades::Range); }
+    float interval() const { return fireInterval.asSeconds()/bonuses.factor(upgrades::Speed); }
     int getTowerCost();
     void update(const float& dt);
     void render(sf::RenderTarget* target);

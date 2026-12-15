@@ -4,6 +4,16 @@ Tower::Tower( float shotSpeed, TextureManager* texturesIn, SoundManager* audio, 
     : player(owner), waveManager(waves), textureManager(texturesIn), soundManager(audio),
       damage(towerDamage), range(towerRange), cost(towerCost), projectileSpeed(shotSpeed) {}
 
+bool Tower::apply(upgrades::Card card) {
+    if (!card.local() || !bonuses.available(card.kind)) return false;
+    bonuses.add(card);
+    if (card.kind == upgrades::Range) {
+        rangeCoverage.setRadius(radius());
+        setPosition(position.x,position.y);
+    }
+    return true;
+}
+
 void Tower::setPosition(float x, float y)
 {
     this->shape.setPosition(this->position.x = x, this->position.y = y);
@@ -17,13 +27,14 @@ void Tower::setPosition(float x, float y)
 }
 
 const Enemy* Tower::detectEnemies() const {
-    const double limit = static_cast<double>(range) * range;
+    const double limit = static_cast<double>(radius()) * radius();
     for (const auto& enemy : waveManager->getEnemies()) {
+        if (!enemy->getAlive()) continue;
         const auto delta = enemy->getPosition() - position;
         const double dx = delta.x, dy = delta.y;
         const double squared = dx * dx + dy * dy;
         // Match the old float rounding for distances just outside the radius.
-        if (squared <= limit || (squared < limit + 1.0 && static_cast<float>(std::sqrt(squared)) <= static_cast<float>(range))) {
+        if (squared <= limit || (squared < limit + 1.0 && static_cast<float>(std::sqrt(squared)) <= radius())) {
             return enemy.get();
         }
     }
@@ -67,15 +78,16 @@ void Tower::checkCollisions() {
     if (!projectile) return;
     const auto bounds = projectile->getGlobalBounds();
     for (const auto& enemy : waveManager->getEnemies()) {
-        if (!bounds.intersects(enemy->getGlobalBounds())) continue;
+        if (!enemy->getAlive() || !bounds.intersects(enemy->getGlobalBounds())) continue;
 
         projectile.reset();
-        enemy->decreaseHealth(damage);
+        const bool crit = waveManager->critical(bonuses[upgrades::Critical]);
+        enemy->takeHit(hitHundredths() * (crit ? upgrades::criticalMultiplier : 1));
         if (enemy->getHealth() <= 0) {
             enemy->setAlive(false);
             soundManager->getSound("TankExplosion").play();
             player->increaseScore(enemy->getScore());
-            player->increaseCoins(enemy->getCoins());
+            player->reward(enemy->getCoins(),bonuses[upgrades::Bounty]);
         }
         break;
     }
@@ -84,7 +96,7 @@ void Tower::checkCollisions() {
 void Tower::update(const float& dt)
 {
 
-    if (!projectile && fireClock.getElapsedTime() >= fireInterval) {
+    if (!projectile && fireClock.getElapsedTime().asSeconds() >= interval()) {
         if (const auto* target = detectEnemies()) fire(*target);
     }
     this->checkCollisions();

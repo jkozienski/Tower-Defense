@@ -9,6 +9,8 @@ class WaveManager {
     TextureManager* textureManager;
     Map* map;
     Player* player;
+    std::mt19937 rng{std::random_device{}()};
+    int pending = 0;
     int currentWaveNumber = 0;
     static constexpr double breakDuration = 30.0;
     double intermission = 0;
@@ -28,6 +30,9 @@ public:
     // Enemy references are valid only until the next wave update.
     [[nodiscard]] const std::vector<std::unique_ptr<Enemy>>& getEnemies() const { return enemies; }
 
+    int choices() const { return enemies.empty() && player->getHealth() > 0 ? pending : 0; }
+    void resolveChoice();
+    bool critical(int chance);
     void startNewWave();
     void update(const float& dt);
     void render(sf::RenderTarget* target);

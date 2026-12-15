@@ -3,7 +3,7 @@
 
 Enemy::Enemy(const sf::Vector2f& startPos, int initialHealth, int /*healthLimit*/, int baseDamage, float initialSpeed, int initialCoins, int initialScore ,Map* levelMap, TextureManager* texturesIn, Player* owner)
     : position(startPos), textureManager(texturesIn), map(levelMap), player(owner),
-      health(initialHealth), maxHealth(initialHealth), damage(baseDamage), speed(initialSpeed), coins(initialCoins), score(initialScore)
+      health(initialHealth*100), maxHealth(initialHealth), damage(baseDamage), speed(initialSpeed), coins(initialCoins), score(initialScore)
 {
 
     travelled = startPos.x - map->waypoints().front().x + map->getWidthTile()/2;
@@ -16,7 +16,7 @@ Enemy::~Enemy()
 }
 
 sf::Vector2f Enemy::getPosition() const { return sf::Vector2f(position.x, position.y ); }
-int Enemy::getHealth() const { return health; }
+int Enemy::getHealth() const { return (health+99)/100; }
 int Enemy::getDamage() const { return damage; }
 float Enemy::getSpeed() const { return speed; }
 
@@ -52,15 +52,8 @@ void Enemy::setPosition(sf::Vector2f& newPosition)
 
 }
 
-void Enemy::setHealth(int newHealth){this->health = newHealth;}
-
-void Enemy::decreaseHealth(int amount)
-{
-   this->health -= amount;
-    if (health < 0) {
-        health = 0;
-    }
-}
+void Enemy::setHealth(int newHealth) { health = newHealth*100; }
+void Enemy::takeHit(int hundredths) { health = std::max(0,health-hundredths); }
 void Enemy::setDamage(int newDamage){this->damage = newDamage;}
 void Enemy::setSpeed(float newSpeed){this->speed = newSpeed;}
 
@@ -73,7 +66,7 @@ void Enemy::setAlive(bool newAlive)
 void Enemy::drawHealthOnHover(sf::RenderTarget& target, sf::Vector2f cursor) const {
     const auto bounds = getGlobalBounds();
     if (!isAlive || maxHealth <= 0 || !bounds.contains(cursor)) return;
-    const float hp = std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth), 0.f, 1.f);
+    const float hp = std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth*100), 0.f, 1.f);
     sf::RectangleShape bar({bounds.width, 8.f});
     bar.setPosition(bounds.left, bounds.top - 11.f);
     bar.setFillColor({30, 24, 32});

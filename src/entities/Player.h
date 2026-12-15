@@ -1,23 +1,25 @@
 #pragma once
-class Player
-{
-private:
-    int health;
-    int score;
-    int coins;
+#include "game/Upgrades.h"
 
+class Player {
+    int currentHP, maxHP;
+    int score, coins;
+    int coinHundredths = 0;
+    upgrades::Modifiers bonuses;
 public:
     Player(int initialHealth, int initialScore, int initialCoins);
-
-    int getHealth() const;
-    int getScore() const;
-    int getCoins() const;
-
+    int getHealth() const { return currentHP; }
+    int getMaxHP() const { return maxHP; }
+    int getScore() const { return score; }
+    int getCoins() const { return coins; }
+    const auto& globals() const { return bonuses; }
+    bool canApply(upgrades::Kind kind) const;
+    bool apply(upgrades::Card card);
+    int price(int base) const;
+    void reward(int base, int percent);
     void increaseHealth(int amount);
     void decreaseHealth(int amount);
-
     void increaseScore(int amount);
-
     void increaseCoins(int amount);
     void decreaseCoins(int amount);
 };
