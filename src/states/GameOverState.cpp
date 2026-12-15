@@ -7,7 +7,6 @@ GameOverState::GameOverState(sf::RenderWindow* window, TextureManager* textureMa
     this->background.setTexture(this->textureManager->getTexture("GameOver"));
     score = finalScore;
 
-    this->font.loadFromFile("assets/fonts/04B_30__.TTF");
     gameOverText.setFont(font);
     gameOverText.setString("Game Over!");
     gameOverText.setCharacterSize(80);
@@ -24,7 +23,7 @@ GameOverState::GameOverState(sf::RenderWindow* window, TextureManager* textureMa
     playerNameText.setFillColor(sf::Color::Black);
     playerNameText.setPosition(window->getSize().x / 2 - 100, window->getSize().y / 2 + 30);
 
-    quitButton = std::make_unique<MenuUI>(sf::Vector2f(200, 50), sf::Vector2f(window->getSize().x * 0.405f, window->getSize().y * 0.73f), sf::Color::Red, "Submit");
+    quitButton = std::make_unique<MenuUI>(font, sf::Vector2f(200, 50), sf::Vector2f(window->getSize().x * 0.405f, window->getSize().y * 0.73f), sf::Color::Red, "Submit");
 
     this->durationText.setFont(this->font);
     this->durationText.setCharacterSize(40);
@@ -79,8 +78,8 @@ void GameOverState::update(const float& dt) {
 
     if (quitButton->isPressed()) {
         this->savePlayerScore(this->playerName, score, this->minutes, this->seconds);
-        soundManager->getSound("GameoverTheme").stop();
-        soundManager->getSound("MainTheme").play();
+        soundManager->getMusic("GameoverTheme").stop();
+        soundManager->getMusic("MainTheme").play();
         next = {Screen::Menu};
 
     }
@@ -91,7 +90,6 @@ void GameOverState::render(sf::RenderTarget* target) {
     if (!target) {
         target = this->window;
     }
-    this->window->clear(sf::Color::Black);
     target->draw(this->background);
     target->draw(gameOverText);
     target->draw(namePromptText);

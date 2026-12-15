@@ -22,7 +22,6 @@ private:
 	int lastHealthCheckSecond = 0;
 
 	[[nodiscard]] bool checkForDefeat(int elapsedSeconds);
-	void drawGameStateBG();
 
 public:
 	GameState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager);

@@ -1,16 +1,21 @@
 #include "resources/SoundManager.h"
+#include <stdexcept>
 
 void SoundManager::loadSound(const std::string& name, const std::string& filename) {
-    if (soundBuffers.find(name) == soundBuffers.end()) {
-        sf::SoundBuffer buffer;
-        if (buffer.loadFromFile(filename)) {
-            soundBuffers[name] = buffer;
-            sounds[name].setBuffer(soundBuffers[name]);
+    auto [it, inserted] = soundBuffers.try_emplace(name);
+    if (!inserted) return;
+    if (!it->second.loadFromFile(filename)) {
+        soundBuffers.erase(it);
+        throw std::runtime_error("Cannot load sound: " + filename);
+    }
+    sounds.try_emplace(name, it->second);
+}
 
-        }
-        else {
-            std::cerr << "Nie znaleziono pliku: " << filename << std::endl;
-        }
+void SoundManager::loadMusic(const std::string& name, const std::string& filename) {
+    auto [it, inserted] = music.try_emplace(name);
+    if (inserted && !it->second.openFromFile(filename)) {
+        music.erase(it);
+        throw std::runtime_error("Cannot open music: " + filename);
     }
 }
 
@@ -18,6 +23,7 @@ sf::Sound& SoundManager::getSound(const std::string& name) {
     return sounds.at(name);
 }
 
-std::unordered_map<std::string, sf::Sound>& SoundManager::getSounds() {
-    return this->sounds;
+void SoundManager::setVolume(float volume) {
+    for (auto& [name, sound] : sounds) sound.setVolume(volume);
+    for (auto& [name, track] : music) track.setVolume(volume);
 }

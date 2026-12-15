@@ -2,10 +2,10 @@
 
 OptionsState::OptionsState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager)
     : State(window, textureManager, soundManager) {
-    returnButton = std::make_unique<MenuUI>(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x*0.765f, this->window->getSize().y * 0.835f), sf::Color::Red, "Return");
-    volumeUpButton = std::make_unique<MenuUI>(sf::Vector2f(50, 50), sf::Vector2f(this->window->getSize().x * 0.34f, this->window->getSize().y * 0.3f), sf::Color::Green, "+");
-    volumeDownButton = std::make_unique<MenuUI>(sf::Vector2f(50, 50), sf::Vector2f(this->window->getSize().x * 0.28f, this->window->getSize().y * 0.3f), sf::Color::Green, "-");
-    this->initFont();
+    prepareBackground("HighScoresBG");
+    returnButton = std::make_unique<MenuUI>(font, sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x*0.765f, this->window->getSize().y * 0.835f), sf::Color::Red, "Return");
+    volumeUpButton = std::make_unique<MenuUI>(font, sf::Vector2f(50, 50), sf::Vector2f(this->window->getSize().x * 0.34f, this->window->getSize().y * 0.3f), sf::Color::Green, "+");
+    volumeDownButton = std::make_unique<MenuUI>(font, sf::Vector2f(50, 50), sf::Vector2f(this->window->getSize().x * 0.28f, this->window->getSize().y * 0.3f), sf::Color::Green, "-");
     this->initAudioText();
     this->initOptionText();
     this->volumeLevel = this->soundManager->getSound("Cancel").getVolume();
@@ -34,36 +34,11 @@ void OptionsState::initOptionText()
     this->optionText.setPosition(this->window->getSize().x * 0.35f, this->window->getSize().y * 0.1f);
 }
 
-void OptionsState::initFont()
-{
-    if (!this->font.loadFromFile("assets/fonts/04B_30__.TTF")) {
-        std::cout << "Nie zaladowano fontu!!!\n";
-    }
-}
 
 void OptionsState::updateKeybinds(const float& dt) {
     this->checkForQuit();
 }
 
-void OptionsState::drawBackGround()
-{
-    sf::Sprite background(this->textureManager->getTexture("HighScoresBG"));
-
-    sf::Vector2u textureSize = this->textureManager->getTexture("HighScoresBG").getSize();
-
-    sf::Vector2u windowSize = this->window->getSize();
-
-    float scaleX = static_cast<float>(windowSize.x) / textureSize.x;
-    float scaleY = static_cast<float>(windowSize.y) / textureSize.y;
-
-    float scale = std::min(scaleX, scaleY);
-
-    background.setScale(scale, scale);
-
-    background.setPosition((windowSize.x - textureSize.x * scale) / 2, (windowSize.y - textureSize.y * scale) / 2);
-
-    this->window->draw(background);
-}
 
 void OptionsState::update(const float& dt) {
     this->updateMousePos();
@@ -85,9 +60,7 @@ void OptionsState::update(const float& dt) {
             this->soundManager->getSound("Cancel").play();
         }
 
-        for (auto& soundPair : soundManager->getSounds()) {
-            soundPair.second.setVolume(volumeLevel);
-        }
+        soundManager->setVolume(volumeLevel);
     }
 
     if (volumeDownButton->isPressed()) {
@@ -97,9 +70,7 @@ void OptionsState::update(const float& dt) {
             this->soundManager->getSound("Cancel").play();
             volumeLevel = 0.f;
         }
-        for (auto& soundPair : soundManager->getSounds()) {
-            soundPair.second.setVolume(volumeLevel);
-        }
+        soundManager->setVolume(volumeLevel);
     }
 }
 
@@ -108,8 +79,7 @@ void OptionsState::render(sf::RenderTarget* target) {
         target = this->window;
     }
 
-    this->window->clear(sf::Color::Black);
-    this->drawBackGround();
+    target->draw(background);
     this->returnButton->render(target);
     this->volumeUpButton->render(target);
     this->volumeDownButton->render(target);

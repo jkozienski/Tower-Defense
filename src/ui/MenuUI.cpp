@@ -1,10 +1,8 @@
 #include "ui/MenuUI.h"
 
-MenuUI::MenuUI(sf::Vector2f size, sf::Vector2f position,
+MenuUI::MenuUI(const sf::Font& font, sf::Vector2f size, sf::Vector2f position,
      sf::Color textColor, sf::String buttonText) {
 
-    this->font.loadFromFile("assets/fonts/04B_30__.TTF");
-    this->text.setFont(this->font);
 
     this->uiEffect = uiEffect::uiDefault;
 

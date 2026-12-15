@@ -31,6 +31,9 @@ protected:
 	TextureManager* textureManager;
 	SoundManager* soundManager;
 	sf::RenderWindow* window;
+	const sf::Font& font;
+	sf::Sprite background;
+	void prepareBackground(const std::string& name);
 	Transition next;
 	sf::Vector2i TEMPmousePos;
 	sf::Vector2f mousePos;

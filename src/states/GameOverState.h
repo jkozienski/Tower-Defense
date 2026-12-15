@@ -7,14 +7,12 @@ class GameOverState : public State {
 private:
     std::unique_ptr<MenuUI> quitButton;
     int score;
-    sf::Font font;
     sf::Text gameOverText;
     sf::Text namePromptText;
     sf::Text playerNameText;
     sf::Text durationText;
 
     std::string playerName;
-    sf::Sprite background;
     int minutes;
     int seconds;
     bool isValidPlayerName(const std::string& name);

@@ -4,13 +4,14 @@
 #include "states/HighScoreState.h"
 
 HighScoresState::HighScoresState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager) : State(window, textureManager, soundManager) {
-    returnButton = std::make_unique<MenuUI>(sf::Vector2f(410, 48), sf::Vector2f(1000, 600),
+    prepareBackground("HighScoresBG");
+    returnButton = std::make_unique<MenuUI>(font, sf::Vector2f(410, 48), sf::Vector2f(1000, 600),
         sf::Color::Black, "Return");
 
     this->loadAndSortScores();
 
-    this->initFont();
     this->initMainText();
+    prepareRows();
 }
 
 HighScoresState::~HighScoresState() = default;
@@ -38,11 +39,6 @@ void HighScoresState::loadAndSortScores()
         });
 }
 
-void HighScoresState::initFont() {
-    if (!this->font.loadFromFile("assets/fonts/04B_30__.TTF")) {
-        std::cout << "Nie zaladowano fontu!!!\n";
-    }
-}
 
 void HighScoresState::initMainText()
 {
@@ -59,25 +55,6 @@ void HighScoresState::updateKeybinds(const float& dt) {
     this->checkForQuit();
 }
 
-void HighScoresState::drawBackGround()
-{
-    sf::Sprite background(this->textureManager->getTexture("HighScoresBG"));
-
-    sf::Vector2u textureSize = this->textureManager->getTexture("HighScoresBG").getSize();
-
-    sf::Vector2u windowSize = this->window->getSize();
-
-    float scaleX = static_cast<float>(windowSize.x) / textureSize.x;
-    float scaleY = static_cast<float>(windowSize.y) / textureSize.y;
-
-    float scale = std::min(scaleX, scaleY);
-
-    background.setScale(scale, scale);
-
-    background.setPosition((windowSize.x - textureSize.x * scale) / 2, (windowSize.y - textureSize.y * scale) / 2);
-
-    this->window->draw(background);
-}
 
 void HighScoresState::update(const float& dt) {
     this->updateMousePos();
@@ -95,12 +72,16 @@ void HighScoresState::render(sf::RenderTarget* target) {
         target = this->window;
     }
 
-    this->window->clear(sf::Color::Black);
-    this->drawBackGround();
+    target->draw(background);
 
     returnButton->render(target);
     target->draw(this->mainText);
 
+    for (const auto& row : rows) target->draw(row);
+}
+
+void HighScoresState::prepareRows() {
+    rows.reserve(8);
     sf::Text scoreText;
     scoreText.setFont(this->font);
     int size = 36;
@@ -115,7 +96,7 @@ void HighScoresState::render(sf::RenderTarget* target) {
 
         scoreText.setString(displayText);
         scoreText.setPosition(this->window->getSize().x / 2 - scoreText.getLocalBounds().width / 2, yOffset);
-        target->draw(scoreText);
+        rows.push_back(scoreText);
         yOffset += 45.0f;
         if (size > 25.f) {
             size -= 4.f;

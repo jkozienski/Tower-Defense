@@ -10,14 +10,12 @@
 class Map {
 protected:
 
-    std::vector<std::vector<sf::RectangleShape>> rects;
     std::vector<std::vector<char>> grid;
-    TextureManager* textureManager;
-    sf::Sprite sprite;
-    int pathDistance;
+    const sf::Texture& pathTexture;
+    sf::VertexArray path{sf::Quads};
+    int pathDistance = 0;
     float widthTile;
     float heightTile;
-    bool isTileFree;
 
 public:
 
@@ -30,20 +28,16 @@ public:
     const float& getHeightTile() const;
     float getHeightMap() const;
     float getWidthMap() const;
-    const bool& getIsTileFree() const;
     const int& getPathDistance() const;
 
     sf::Vector2f getEndTilePosition() const;
     sf::Vector2f getPathTile() const;
 
-    void setWidthTile(float width);
-    void setHeightTile(float height);
 
     bool canPlaceTower(float x, float y) const;
 
     const std::vector<std::vector<char>>& getGrid() const;
     sf::Vector2f getTilePosition(float x, float y) const;
 
-    void update(const float& dt);
-    void render(sf::RenderWindow* target);
+    void render(sf::RenderTarget* target) const;
 };

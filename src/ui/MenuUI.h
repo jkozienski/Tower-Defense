@@ -9,7 +9,6 @@ class MenuUI {
 private:
     enum class  uiEffect {uiDefault = 0, uiHover = 1, uiPressed = 2};
     sf::RectangleShape shape;
-    sf::Font font;
     sf::Text text;
     sf::Color color;
     sf::Vector2f position;
@@ -22,7 +21,7 @@ protected:
     bool buttonHovered = false;
 
 public:
-    MenuUI(sf::Vector2f size, sf::Vector2f position,
+    MenuUI(const sf::Font& font, sf::Vector2f size, sf::Vector2f position,
          sf::Color textColor, sf::String buttonText);
     ~MenuUI();
 

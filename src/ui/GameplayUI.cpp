@@ -7,9 +7,8 @@ constexpr std::array textures{"TurretLVL1", "TurretLVL2", "TurretLVL3"};
 }
 
 GameplayUI::GameplayUI(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager,WaveManager* waveManager, Player* player, Map* map)
-    : window(window), waveManager(waveManager), player(player), map(map),
+    : font(textureManager->getFont()), window(window), waveManager(waveManager), player(player), map(map),
       textureManager(textureManager), soundManager(soundManager) {
-    initFont();
     initTexts();
     initHealthSprites();
     initCoinSprite();
@@ -39,7 +38,10 @@ bool GameplayUI::RightMouseClick()
 }
 
 void GameplayUI::updateCoinAmount() {
-    coinAmount.setString(std::to_string(player->getCoins()));
+    if (displayedCoins != player->getCoins()) {
+        displayedCoins = player->getCoins();
+        coinAmount.setString(std::to_string(displayedCoins));
+    }
     if (selection || !turretSelected()) return;
     for (std::size_t i = 0; i < menuTowers.size(); ++i) {
         if (menuTowers[i].getGlobalBounds().contains(mousePos) && player->getCoins() >= prices[i]) {
@@ -61,6 +63,8 @@ void GameplayUI::cancelPurchase() {
 void GameplayUI::updateHealth()
 {
     int health = this->player->getHealth();
+    if (health == displayedHealth) return;
+    displayedHealth = health;
     for (int i = 0; i < 5; ++i) {
         if (health >= 2) {
             this->healthSprites[i].setTexture(this->textureManager->getTexture("HPfull"));
@@ -117,11 +121,6 @@ bool GameplayUI::turretSelected() const
     return mouseLeftPressedLastFrame && !mouseLeftPressed;
 }
 
-void GameplayUI::initFont() {
-    if (!this->font.loadFromFile("assets/fonts/04B_30__.TTF")) {
-        std::cout << "Nie zaladowano fontu!!!\n";
-    }
-}
 
 void GameplayUI::initTexts() {
     this->playerHealthText.setString("HP:");
@@ -231,14 +230,13 @@ void GameplayUI::initWaveSprite()
 }
 
 void GameplayUI::checkWaveButton() {
-    sf::Vector2i mousePos = sf::Mouse::getPosition(*this->window);
-    if (this->waveIconSprite.getGlobalBounds().contains(static_cast<sf::Vector2f>(mousePos))) {
+    if (this->waveIconSprite.getGlobalBounds().contains(mousePos)) {
         if (!isHoveringIcon) {
             this->waveIconSprite.setScale(2.5f, 2.5f);
             isHoveringIcon = true;
         }
 
-        if (sf::Mouse::isButtonPressed(sf::Mouse::Left)) {
+        if (mouseLeftPressed) {
             if (!this->waveManager->getWaveExists()) {
                 this->waveManager->startNewWave();
                 this->soundManager->getSound("NextWave").play();
@@ -264,8 +262,14 @@ void GameplayUI::update(std::vector<std::unique_ptr<Tower>>& towers) {
     this->updateCoinAmount();
     this->updateHealth();
     buyTower(towers);
-    this->waveNumber.setString(std::to_string(this->waveManager->getWaveNumber()));
-    this->playerScore.setString(std::to_string(this->player->getScore()));
+    if (displayedWave != waveManager->getWaveNumber()) {
+        displayedWave = waveManager->getWaveNumber();
+        waveNumber.setString(std::to_string(displayedWave));
+    }
+    if (displayedScore != player->getScore()) {
+        displayedScore = player->getScore();
+        playerScore.setString(std::to_string(displayedScore));
+    }
 
     if (RightMouseClick()) cancelPurchase();
 }

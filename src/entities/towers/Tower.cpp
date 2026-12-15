@@ -15,12 +15,13 @@ void Tower::setPosition(float x, float y)
 }
 
 const Enemy* Tower::detectEnemies() const {
-    auto& enemies = waveManager->getEnemies();
-    for (const auto& enemy : enemies) {
-
-        float distance = sqrt(pow(enemy->getPosition().x - position.x, 2) +
-            pow(enemy->getPosition().y - position.y, 2));
-        if (distance <= this->range) {
+    const double limit = static_cast<double>(range) * range;
+    for (const auto& enemy : waveManager->getEnemies()) {
+        const auto delta = enemy->getPosition() - position;
+        const double dx = delta.x, dy = delta.y;
+        const double squared = dx * dx + dy * dy;
+        // Match the old float rounding for distances just outside the radius.
+        if (squared <= limit || (squared < limit + 1.0 && static_cast<float>(std::sqrt(squared)) <= range)) {
             return enemy.get();
         }
     }
@@ -28,15 +29,13 @@ const Enemy* Tower::detectEnemies() const {
 }
 
 void Tower::fire(const Enemy& target) {
-    if (!projectile && fireClock.getElapsedTime() >= fireInterval) {
-        sf::Vector2f direction = target.getPosition() - this->getPosition();
-        float length = sqrt(direction.x * direction.x + direction.y * direction.y);
-        direction /= length;
+    sf::Vector2f direction = target.getPosition() - this->getPosition();
+    float length = sqrt(direction.x * direction.x + direction.y * direction.y);
+    direction /= length;
 
-        projectile.emplace(textureManager->getTexture("Projectile1"),
-                           sf::Vector2f(position.x + 16.f, position.y), direction, projectileSpeed);
-        fireClock.restart();
-    }
+    projectile.emplace(textureManager->getTexture("Projectile1"),
+                       sf::Vector2f(position.x + 16.f, position.y), direction, projectileSpeed);
+    fireClock.restart();
 }
 
 void Tower::updateProjectile(const float& dt) {
@@ -90,8 +89,8 @@ void Tower::checkCollisions() {
 void Tower::update(const float& dt)
 {
 
-    if (const auto* target = detectEnemies()) {
-        fire(*target);
+    if (!projectile && fireClock.getElapsedTime() >= fireInterval) {
+        if (const auto* target = detectEnemies()) fire(*target);
     }
     this->checkCollisions();
     this->updateProjectile(dt);

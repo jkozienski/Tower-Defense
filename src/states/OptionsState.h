@@ -7,13 +7,11 @@ private:
     std::unique_ptr<MenuUI> returnButton;
     std::unique_ptr<MenuUI> volumeUpButton;
     std::unique_ptr<MenuUI> volumeDownButton;
-    sf::Font font;
     sf::Text audioText;
     sf::Text optionText;
 
     float volumeLevel ;
 
-    void initFont();
     void initAudioText();
 
     void initOptionText();
@@ -23,7 +21,6 @@ public:
     virtual ~OptionsState();
 
     void updateKeybinds(const float& dt) override;
-    void drawBackGround();
     void update(const float& dt) override;
     void render(sf::RenderTarget* target = nullptr) override;
 };

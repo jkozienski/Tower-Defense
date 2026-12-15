@@ -8,7 +8,6 @@ public:
 	MainMenu(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager);
 	~MainMenu();
 
-	void drawMenuBG();
 
 	void updateButtons();
 	void updateKeybinds(const float& dt);

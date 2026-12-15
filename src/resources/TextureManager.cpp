@@ -1,19 +1,20 @@
 #include "resources/TextureManager.h"
 
-namespace fs = std::filesystem;
+#include <stdexcept>
+
+const sf::Font& TextureManager::getFont() {
+    if (!fontLoaded) {
+        if (!font.loadFromFile("assets/fonts/04B_30__.TTF")) throw std::runtime_error("Cannot load UI font");
+        fontLoaded = true;
+    }
+    return font;
+}
 
 void TextureManager::loadTexture(const std::string& name, const std::string& filename) {
-    sf::Texture texture;
-    if (fs::exists(filename)) {
-        if (texture.loadFromFile(filename)) {
-            textures[name] = texture;
-        }
-        else {
-            std::cerr << "Nie zaladowano tekstury: " << filename << std::endl;
-        }
-    }
-    else {
-        std::cerr << "Nie znaleziono pliku: " << filename << std::endl;
+    auto [it, inserted] = textures.try_emplace(name);
+    if (inserted && !it->second.loadFromFile(filename)) {
+        textures.erase(it);
+        throw std::runtime_error("Cannot load texture: " + filename);
     }
 }
 

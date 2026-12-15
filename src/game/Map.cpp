@@ -1,36 +1,26 @@
+#include <stdexcept>
 #include "game/Map.h"
 
-Map::Map(const std::string& filename, float widthTile, float heightTile, TextureManager* textureManager) : widthTile(widthTile), heightTile(heightTile), textureManager(textureManager){
-    this->sprite.setTexture(this->textureManager->getTexture("PathTile"));
-    std::ifstream mapFile(filename);
-    if (mapFile.is_open()) {
-        std::string line;
+Map::Map(const std::string& filename, float widthTile, float heightTile, TextureManager* textureManager)
+    : pathTexture(textureManager->getTexture("PathTile")), widthTile(widthTile), heightTile(heightTile) {
+    std::ifstream input(filename);
+    if (!input) throw std::runtime_error("Cannot open map: " + filename);
 
-        while (std::getline(mapFile, line)) {
-            std::vector<char> row;
-            std::vector<sf::RectangleShape> rowRects;
-
-            for (char symbol : line) {
-                row.push_back(symbol);
-
-                sf::RectangleShape rect(sf::Vector2f(widthTile, heightTile));
-                rect.setFillColor(sf::Color::Transparent);
-                rect.setOutlineThickness(0.1f);
-                rect.setOutlineColor(sf::Color::Black);
-
-                rowRects.push_back(rect);
-            }
-
-            grid.push_back(row);
-            rects.push_back(rowRects);
-
+    const sf::Vector2f size(pathTexture.getSize());
+    std::string line;
+    while (std::getline(input, line)) {
+        const float y = grid.size() * heightTile;
+        grid.emplace_back(line.begin(), line.end());
+        for (std::size_t column = 0; column < line.size(); ++column) {
+            if (line[column] != 'T') continue;
+            ++pathDistance;
+            const float x = column * widthTile;
+            if (x >= 1248.f) continue; // Preserve the original visible path boundary.
+            path.append(sf::Vertex({x, y}, {0.f, 0.f}));
+            path.append(sf::Vertex({x + size.x, y}, {size.x, 0.f}));
+            path.append(sf::Vertex({x + size.x, y + size.y}, {size.x, size.y}));
+            path.append(sf::Vertex({x, y + size.y}, {0.f, size.y}));
         }
-
-        mapFile.close();
-        this->pathDistance = 0;
-    }
-    else {
-        std::cerr << "Nie mozna otworzyc pliku "<< filename << std::endl;
     }
 }
 
@@ -61,11 +51,6 @@ float Map::getWidthMap() const
     return this->widthTile*28;
 }
 
-const bool& Map::getIsTileFree() const
-{
-    return this->isTileFree;
-}
-
 sf::Vector2f Map::getEndTilePosition() const
 {
    for (int y = 0; y < grid.size(); ++y) {
@@ -91,17 +76,6 @@ sf::Vector2f Map::getPathTile() const
     return sf::Vector2f(-1, -1);
 
 }
-void Map::setWidthTile(float width)
-{
-    this->widthTile = width;
-
-}
-void Map::setHeightTile(float height)
-{
-    this->heightTile = height;
-
-}
-
 const int& Map::getPathDistance() const {
     return this->pathDistance;
 }
@@ -125,55 +99,6 @@ sf::Vector2f Map::getTilePosition(float x, float y) const
     return sf::Vector2f(x * this->widthTile + this->widthTile / 2.0f, y * this->heightTile + this->heightTile / 2.0f);
 }
 
-void Map::update(const float& dt)
-{
-}
-
-void Map::render(sf::RenderWindow* target) {
-
-    for (size_t y = 0; y < grid.size(); ++y) {
-        for (size_t x = 0; x < grid[y].size(); ++x) {
-
-            if (grid[y][x] == 'T') {
-                this->isTileFree = false;
-                sf::Color tileColor = sf::Color::Magenta;
-                tileColor.a = 64;
-                rects[y][x].setFillColor(tileColor);
-
-                if (x * this->widthTile < 1248) {
-                    sprite.setPosition(x * this->widthTile, y * this->heightTile);
-                    target->draw(sprite);
-                }
-                this->pathDistance++;
-
-            }
-            else if (grid[y][x] == 'E') {
-                this->isTileFree = false;
-                sf::Color tileColor = sf::Color::Red;
-                tileColor.a = 64;
-                rects[y][x].setFillColor(tileColor);
-            }
-            else if (grid[y][x] == 'S') {
-                this->isTileFree = false;
-                sf::Color tileColor = sf::Color::Blue;
-                tileColor.a = 64;
-                rects[y][x].setFillColor(tileColor);
-            }
-            else if (grid[y][x] == 'X') {
-                this->isTileFree = false;
-                sf::Color tileColor = sf::Color::Green;
-                tileColor.a = 64;
-                rects[y][x].setFillColor(tileColor);
-            }
-            else {
-                this->isTileFree = true;
-                sf::Color tileColor = sf::Color::White;
-                tileColor.a = 32;
-                target->draw(rects[y][x]);
-
-            }
-
-        }
-    }
-
+void Map::render(sf::RenderTarget* target) const {
+    target->draw(path, &pathTexture);
 }

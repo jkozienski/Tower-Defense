@@ -20,7 +20,11 @@
 
 class GameplayUI {
 private:
-    sf::Font font;
+    const sf::Font& font;
+    int displayedCoins = -1;
+    int displayedHealth = -1;
+    int displayedWave = -1;
+    int displayedScore = -1;
     sf::Text playerCoinsText;
     sf::Text coinAmount;
     sf::Text playerHealthText;
@@ -58,7 +62,6 @@ private:
 
     bool isHoveringIcon=false;
 
-    void initFont();
     void initTexts();
     void initHealthSprites();
     void initTurretSprites();

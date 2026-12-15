@@ -1,8 +1,9 @@
 #include "states/GameState.h"
 
 GameState::GameState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager) : State(window, textureManager, soundManager) {
+    prepareBackground("GameStateBG");
 
-	this->returnButton = std::make_unique<MenuUI>(sf::Vector2f(1, 1), sf::Vector2f(5.f, -2.f),
+	this->returnButton = std::make_unique<MenuUI>(font, sf::Vector2f(1, 1), sf::Vector2f(5.f, -2.f),
 		sf::Color::Red, "X");
 
 	this->player = std::make_unique<Player>(10, 0, 500);
@@ -15,10 +16,10 @@ GameState::GameState(sf::RenderWindow* window, TextureManager* textureManager, S
 
 	gameClock.restart();
 
-	this->soundManager->getSound("MainTheme").stop();
+	this->soundManager->getMusic("MainTheme").stop();
 
-	this->soundManager->getSound("GameplayTheme").play();
-	this->soundManager->getSound("GameplayTheme").setLoop(1);
+	this->soundManager->getMusic("GameplayTheme").play();
+	this->soundManager->getMusic("GameplayTheme").setLoop(1);
 
 }
 
@@ -29,27 +30,6 @@ bool GameState::checkForDefeat(int elapsedSeconds) {
 	return player->getHealth() <= 0;
 }
 
-void GameState::drawGameStateBG()
-{
-
-	sf::Sprite background(this->textureManager->getTexture("GameStateBG"));
-
-	sf::Vector2u textureSize = this->textureManager->getTexture("GameStateBG").getSize();
-
-	sf::Vector2u windowSize = this->window->getSize();
-
-	float scaleX = static_cast<float>(windowSize.x) / textureSize.x;
-	float scaleY = static_cast<float>(windowSize.y) / textureSize.y;
-
-	float scale = std::min(scaleX, scaleY);
-
-	background.setScale(scale, scale);
-
-	background.setPosition((windowSize.x - textureSize.x * scale) / 2, (windowSize.y - textureSize.y * scale) / 2);
-
-	this->window->draw(background);
-
-}
 
 void GameState::updateKeybinds(const float& dt)
 {
@@ -69,7 +49,6 @@ void GameState::update(const float& dt)
 		next = {Screen::Menu};
 	}
 
-	this->map->update(dt);
 
 	this->waveManager->update(dt);
 	for (auto& enemy : this->waveManager->getEnemies()) {
@@ -89,15 +68,15 @@ void GameState::update(const float& dt)
 
 	const auto elapsedSeconds = static_cast<int>(gameClock.getElapsedTime().asMicroseconds() / 1'000'000);
 	if (checkForDefeat(elapsedSeconds)) {
-		this->soundManager->getSound("GameplayTheme").stop();
-		this->soundManager->getSound("GameoverTheme").play();
-		this->soundManager->getSound("GameoverTheme").setLoop(1);
+		this->soundManager->getMusic("GameplayTheme").stop();
+		this->soundManager->getMusic("GameoverTheme").play();
+		this->soundManager->getMusic("GameoverTheme").setLoop(1);
 
 		next = {Screen::GameOver, player->getScore(), elapsedSeconds / 60, elapsedSeconds % 60};
 	} else if (next.screen == Screen::Menu) {
-		soundManager->getSound("GameplayTheme").stop();
-		soundManager->getSound("MainTheme").play();
-		soundManager->getSound("MainTheme").setLoop(true);
+		soundManager->getMusic("GameplayTheme").stop();
+		soundManager->getMusic("MainTheme").play();
+		soundManager->getMusic("MainTheme").setLoop(true);
 	}
 
 }
@@ -108,9 +87,8 @@ void GameState::render(sf::RenderTarget* target)
 		target = this->window;
 	}
 
-	this->window->clear(sf::Color::Black);
 
-	this->drawGameStateBG();
+	target->draw(background);
 	returnButton->render(target);
 	this->map->render(this->window);
 

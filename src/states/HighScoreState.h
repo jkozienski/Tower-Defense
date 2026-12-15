@@ -8,8 +8,9 @@ class HighScoresState : public State {
 private:
     std::unique_ptr<MenuUI> returnButton;
     std::vector<std::tuple<std::string, int, int, int>> highScores;
-    sf::Font font;
     sf::Text mainText;
+    std::vector<sf::Text> rows;
+    void prepareRows();
 
     void loadAndSortScores();
 public:
@@ -17,10 +18,8 @@ public:
     virtual ~HighScoresState();
 
     void initMainText();
-    void initFont();
 
     void updateKeybinds(const float& dt) override;
-    void drawBackGround();
     void update(const float& dt) override;
     void render(sf::RenderTarget* target = nullptr) override;
 };

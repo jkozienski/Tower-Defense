@@ -37,8 +37,12 @@ void Game::applyTransition(Transition transition) {
         break;
     case Screen::Exit:
         window.close();
-        break;
+        return;
     }
+
+    // Gameplay timing and volume controls are frame-sensitive.
+    const bool staticScreen = transition.screen == Screen::Menu || transition.screen == Screen::HighScores;
+    window.setFramerateLimit(staticScreen ? 60 : 0);
 }
 
 void Game::initTextures()
@@ -63,7 +67,6 @@ void Game::initTextures()
     textureManager.loadTexture("Projectile1", "assets/textures/towers/Projectile1.png");
 
     textureManager.loadTexture("Coin", "assets/textures/ui/coin.png");
-    textureManager.loadTexture("PathTile", "assets/textures/ui/PathTile.png");
     textureManager.loadTexture("WaveIcon", "assets/textures/ui/WaveIcon.png");
 
 }
@@ -71,9 +74,9 @@ void Game::initTextures()
 void Game::initSounds()
 {
     soundManager.loadSound("TankExplosion", "assets/sounds/large-explosion-2.wav");
-    soundManager.loadSound("MainTheme", "assets/music/Battle of the Bytes.mp3");
-    soundManager.loadSound("GameplayTheme", "assets/music/Battle Hymn of the Bitcrushers.mp3");
-    soundManager.loadSound("GameoverTheme", "assets/music/Game Over.mp3");
+    soundManager.loadMusic("MainTheme", "assets/music/Battle of the Bytes.mp3");
+    soundManager.loadMusic("GameplayTheme", "assets/music/Battle Hymn of the Bitcrushers.mp3");
+    soundManager.loadMusic("GameoverTheme", "assets/music/Game Over.mp3");
 
     soundManager.loadSound("TowerBuy", "assets/sounds/money-bag.wav");
     soundManager.loadSound("ButtonClick", "assets/sounds/8-bit-damage.wav");
@@ -84,8 +87,8 @@ Game::Game() {
     this->initSounds();
     this->initWindow();
 
-    soundManager.getSound("MainTheme").play();
-    soundManager.getSound("MainTheme").setLoop(1);
+    soundManager.getMusic("MainTheme").play();
+    soundManager.getMusic("MainTheme").setLoop(1);
 
     this->initTextures();
     applyTransition({Screen::Menu});
