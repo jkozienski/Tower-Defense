@@ -269,7 +269,49 @@ struct GameTests {
         CHECK(enemy.getPosition()+offset == (points[12]+points[13])/2.f);
         enemy.update(50);
         enemy.update(50);
-        CHECK(enemy.getFinished() && enemy.getPathProgress() == 1 && play.player->getHealth() == 3);
+        CHECK(enemy.getFinished() && enemy.getPathProgress() == 1 && play.player->getHealth() == 7);
+    }
+
+    void enemyRotation() {
+        std::istringstream input("..TTTTT\n..T...T\nXTT...T\n......T\n....TTT\n....T..\n....TTE\n");
+        Map route(MapGenerator::read(input),48,48,&game.textureManager);
+        Player owner(5,0,500);
+        const sf::Vector2f pos(0,96), offset(24,24);
+        auto verify = [&]<class Unit>() {
+            for (int fps : {30,60,144,240}) {
+                Unit unit(pos,25,100,1,96,5,50,&route,&game.textureManager,&owner);
+                const auto initial = unit.getGlobalBounds();
+                float last = unit.sprite.getRotation();
+                CHECK(last == 0.f);
+                // Half-second samples: straight, corner, straight, corner, ...
+                const float expected[]{0,315,270,315,0,0,0,45,90,90,90,135,180,135,90,45,0};
+                for (float angle : expected) {
+                    for (int i = 0; i < fps/2; ++i) {
+                        unit.update(1.f/static_cast<float>(fps));
+                        const auto rotation = unit.sprite.getRotation();
+                        CHECK(std::abs(std::remainder(rotation-last,360.f)) <= 541.f/static_cast<float>(fps));
+                        last = rotation;
+                        const auto center = unit.getPosition()+offset;
+                        CHECK(unit.sprite.getPosition() == center);
+                        const auto hit = unit.getGlobalBounds();
+                        CHECK(hit.width == initial.width && hit.height == initial.height);
+                        CHECK(std::abs(hit.left + hit.width/2 - center.x) < 0.001f);
+                        CHECK(std::abs(hit.top + hit.height/2 - center.y) < 0.001f);
+                    }
+                    CHECK(std::abs(std::remainder(last-angle,360.f)) < 0.002f);
+                }
+                CHECK(!unit.getFinished());
+            }
+            Unit fast(pos,25,100,1,96,5,50,&route,&game.textureManager,&owner);
+            fast.update(6.5f);
+            CHECK(fast.sprite.getRotation() == 180.f);
+            fast.update(0.f);
+            CHECK(fast.sprite.getRotation() == 180.f);
+        };
+        verify.template operator()<EnemyEasy>();
+        verify.template operator()<EnemyMedium>();
+        verify.template operator()<EnemyHard>();
+        CHECK(owner.getHealth() == 5);
     }
 
     void frameRates() {
@@ -299,6 +341,7 @@ struct GameTests {
     }
 
     void waves() {
+        enemyRotation();
         frameRates();
         auto& play = start();
         auto& manager = *play.waveManager;
@@ -394,10 +437,162 @@ struct GameTests {
             CHECK(towers.back()->getTowerCost() == prices[i]);
         }
         click(ui.menuTowers[2].getPosition() + sf::Vector2f(5, 5));
+        CHECK(ui.placing() && ui.paid == 0);
+        click({350,70});
+        CHECK(towers.size() == 3 && !ui.canBuy() && ui.preview.getColor().r > ui.preview.getColor().g);
+        ui.cancelPurchase();
         CHECK(!ui.selection && play.player->getCoins() == balance::profile(play.level).money - 400);
     }
 
+    void placementPreview() {
+        auto& play = start();
+        auto& ui = *play.gameplayUI;
+        auto& towers = play.towers;
+        const int before = play.player->getCoins();
+        auto point = [&](sf::Vector2f pos, bool click) {
+            ui.mousePos = pos;
+            ui.mouseLeftPressedLastFrame = click;
+            ui.mouseLeftPressed = false;
+            ui.update(towers);
+        };
+        const auto icon = ui.menuTowers[1].getPosition()+sf::Vector2f(4,4);
+        point(icon,true);
+        CHECK(ui.placing() && !ui.freeCells.empty());
+        CHECK(ui.buildSites.getVertexCount() == 4*ui.freeCells.size());
+        point({-2,72},true);
+        CHECK(!ui.canBuy() && towers.empty());
+        point(play.map->waypoints()[2],true);
+        CHECK(!ui.canBuy() && towers.empty());
+        point({264,72},false);
+        CHECK(ui.canBuy() && ui.preview.getColor().a < 255);
+        CHECK(ui.previewRange.getRadius() == static_cast<float>(balance::towers[1].radius));
+        CHECK(ui.previewRange.getPosition() == ui.preview.getPosition());
+        if (std::getenv("TD_GUI_CAPTURE")) {
+            sf::RenderTexture target;
+            CHECK(target.create(1296,720));
+            play.render(&target);
+            target.display();
+            CHECK(target.getTexture().copyToImage().saveToFile("placement.png"));
+        }
+        sf::Event esc{};
+        esc.type = sf::Event::KeyPressed;
+        esc.key.code = sf::Keyboard::Escape;
+        play.handleInput(esc);
+        CHECK(!ui.placing() && play.transition().screen == Screen::Stay);
+        CHECK(play.player->getCoins() == before);
+        point(icon,true);
+        ui.mouseRightPressedLastFrame = true;
+        point({264,72},true);
+        CHECK(!ui.placing() && towers.empty() && play.player->getCoins() == before);
+    }
+
+    void magneticPlacement() {
+        auto& play = start();
+        auto& ui = *play.gameplayUI;
+        auto& towers = play.towers;
+        const auto move = [&](sf::Vector2f pos, bool click = false, float dt = 1.f/60) {
+            ui.mousePos = pos;
+            ui.mouseLeftPressedLastFrame = click;
+            ui.mouseLeftPressed = false;
+            ui.update(towers,dt);
+        };
+        auto icon = ui.menuTowers[0].getPosition()+sf::Vector2f(4,4);
+        float reference = 0;
+        for (int fps : {30,60,120,240}) {
+            move(icon,true);
+            move({70,75});
+            CHECK(ui.preview.getPosition() == sf::Vector2f(72,72));
+            // The common edge is x=96. Jitter inside the dead band must not switch cells.
+            for (float x : {95.f,97.f,95.f,98.f}) {
+                move({x,72});
+                CHECK(ui.targetCell && ui.targetCell->left == 48);
+            }
+            for (int i = 0; i < fps/30; ++i) move({102,72},false,1.f/static_cast<float>(fps));
+            CHECK(ui.targetCell && ui.targetCell->left == 96);
+            const float x = ui.preview.getPosition().x;
+            CHECK(x > 72 && x < 120);
+            if (fps == 30) reference = x;
+            CHECK(std::abs(x-reference) < 0.001f);
+            move({94,72});
+            CHECK(ui.targetCell && ui.targetCell->left == 96);
+            move({90,72});
+            CHECK(ui.targetCell && ui.targetCell->left == 48);
+            move({47,72},true);
+            CHECK(!ui.targetCell && towers.empty());
+            move(play.map->waypoints()[1],true);
+            CHECK(!ui.targetCell && towers.empty());
+            ui.cancelPurchase();
+        }
+        move(icon,true);
+        move({72,72});
+        move({115,72},true,0.001f);
+        CHECK(towers.size() == 1 && towers.front()->getPosition() == sf::Vector2f(96,48));
+        move(icon,true);
+        move({95,72});
+        move({97,72},true);
+        CHECK(!ui.canBuy() && towers.size() == 1);
+        ui.cancelPurchase();
+        CHECK(play.player->getCoins() == balance::profile(play.level).money - balance::towers[0].price);
+    }
+
+    void towerRotation() {
+        auto& play = start();
+        play.waveManager->startNewWave();
+        auto& enemies = play.waveManager->getEnemies();
+        for (auto& unit : enemies) unit->setPosition({-500,0});
+        auto& enemy = *enemies.front();
+        const sf::Vector2f pos(240,240), hub(264,264);
+        for (std::size_t id = 0; id < 3; ++id) {
+            auto tower = play.gameplayUI->createTower(id);
+            tower->setPosition(pos.x,pos.y);
+            CHECK(tower->sprite.getPosition() == hub);
+            const auto cell = tower->footprint();
+            CHECK(cell == sf::FloatRect(240,240,48,48));
+            enemy.setPosition(pos+sf::Vector2f(96,0));
+            for (int fps : {30,60,144,240}) {
+                tower->sprite.setRotation(0);
+                tower->cooldown = 1.f;
+                const float dt = 1.f/static_cast<float>(fps);
+                for (int frame = 1; frame <= fps/2; ++frame) {
+                    tower->update(dt);
+                    const auto expected = std::min(90.f, balance::towerTurnDegreesPerSecond*dt*static_cast<float>(frame));
+                    CHECK(std::abs(tower->sprite.getRotation()-expected) < 0.001f);
+                    CHECK(tower->footprint() == cell);
+                    CHECK(tower->detectEnemies() == &enemy);
+                }
+            }
+            CHECK(std::abs(tower->muzzle().x-296.f) < 0.001f);
+            CHECK(std::abs(tower->muzzle().y-264.f) < 0.001f);
+            enemy.setPosition(pos+sf::Vector2f(0,-96));
+            tower->sprite.setRotation(354);
+            tower->update(3.f/balance::towerTurnDegreesPerSecond);
+            CHECK(std::abs(tower->sprite.getRotation()-357) < 0.001f);
+            tower->update(0.02f);
+            CHECK(tower->sprite.getRotation() == 0.f);
+            enemy.setPosition(pos+sf::Vector2f(-96,0));
+            tower->cooldown = 0;
+            tower->update(0.f);
+            CHECK(tower->projectile && tower->cooldown == tower->interval());
+            CHECK(tower->projectile->visualCenter() == tower->muzzle());
+            tower->update(0.05f);
+            CHECK(std::abs(tower->sprite.getRotation()-324.f) < 0.001f);
+            CHECK(tower->projectile->getPosition() == sf::Vector2f(221,240));
+            tower->fire(enemy);
+            CHECK(tower->projectile->visualCenter() == tower->muzzle());
+            CHECK(tower->apply({upgrades::Range,0}));
+            CHECK(tower->rangeCoverage.getPosition() == hub);
+            CHECK(tower->footprint() == cell);
+            enemy.setPosition({-500,0});
+            const auto held = tower->sprite.getRotation();
+            tower->update(1.f);
+            CHECK(tower->sprite.getRotation() == held);
+        }
+    }
+
     void combat() {
+        towerRotation();
+        placementPreview();
+        magneticPlacement();
         auto& play = start();
         purchases(play);
         auto& manager = *play.waveManager;
@@ -489,7 +684,42 @@ struct GameTests {
         fs::remove(scratch);
     }
 
+    void hearts() {
+        for (auto level : {Difficulty::Easy,Difficulty::Medium,Difficulty::Hard}) {
+            game.applyTransition({Screen::Gameplay});
+            auto& play = dynamic_cast<GameState&>(*game.activeState);
+            play.level = level;
+            play.begin();
+            auto& p = *play.player;
+            auto& ui = *play.gameplayUI;
+            CHECK(p.getHealth() == balance::profile(level).hp && p.getMaxHP() == p.getHealth());
+            for (;;) {
+                const int cap = p.getMaxHP();
+                for (int hp = cap; hp >= 0; --hp) {
+                    ui.updateHealth();
+                    CHECK(ui.healthSprites.size() == static_cast<std::size_t>((cap+1)/2));
+                    int represented = 0;
+                    for (auto& heart : ui.healthSprites) {
+                        auto b = heart.getGlobalBounds();
+                        CHECK(b.width > 0 && b.left+b.width < 320 && b.top+b.height < 720);
+                        if (heart.getTexture() == &game.textureManager.getTexture("HPfull")) represented += 2;
+                        else if (heart.getTexture() == &game.textureManager.getTexture("HPhalf")) ++represented;
+                        else CHECK(heart.getTexture() == &game.textureManager.getTexture("HPnull"));
+                    }
+                    CHECK(represented == hp);
+                    p.decreaseHealth(1);
+                }
+                p.increaseHealth(cap+5);
+                CHECK(p.getHealth() == cap);
+                if (!p.apply({upgrades::Capacity,0})) break;
+                CHECK(p.getHealth() == cap+1 && p.getMaxHP() == cap+1);
+            }
+            CHECK(p.getMaxHP() == upgrades::hpLimit);
+        }
+    }
+
     void upgradesTest() {
+        hearts();
         using namespace upgrades;
         std::mt19937 rng(23);
         std::array<int,3> rolls{};
@@ -514,10 +744,10 @@ struct GameTests {
             target.display();
             CHECK(target.getTexture().copyToImage().saveToFile(name+".png"));
         };
-        CHECK(p.getMaxHP() == 5 && p.getHealth() == 5 && !p.canApply(Heal));
+        CHECK(p.getMaxHP() == 10 && p.getHealth() == 10 && !p.canApply(Heal));
         p.decreaseHealth(2);
-        CHECK(p.apply({Capacity,1}) && p.getMaxHP() == 7 && p.getHealth() == 5);
-        CHECK(p.apply({Heal,2}) && p.getHealth() == 7);
+        CHECK(p.apply({Capacity,1}) && p.getMaxHP() == 12 && p.getHealth() == 10);
+        CHECK(p.apply({Heal,2}) && p.getHealth() == 12);
         purchases(play);
         for (auto& t : play.towers) {
             const float radius = t->radius(), interval = t->interval();
@@ -533,7 +763,7 @@ struct GameTests {
         CHECK(p.apply({Income,1}));
         ui.update(play.towers);
         CHECK(ui.prices[0] == 45 && ui.turretCostText[0].getString() == "45");
-        CHECK(ui.healthSprites.size() == 7);
+        CHECK(ui.healthSprites.size() == 6);
         w.startNewWave();
         auto& units = w.getEnemies();
         CHECK(std::any_of(units.begin(),units.end(),[](auto& u){return u->carriesUpgrade();}));
@@ -597,7 +827,7 @@ struct GameTests {
         CHECK(p.getMaxHP() == hpLimit && p.price(50) == 30 && p.price(1) == minimumPrice);
         p.decreaseHealth(3);
         ui.update(play.towers);
-        CHECK(ui.healthSprites.size() == hpLimit);
+        CHECK(ui.healthSprites.size() == (hpLimit+1)/2);
         for (const auto& heart : ui.healthSprites) {
             auto b = heart.getGlobalBounds();
             CHECK(b.left+b.width < 320 && b.top+b.height < 720);
@@ -698,7 +928,91 @@ struct GameTests {
         fs::remove(file);
     }
 
+    void feedbackMenu() {
+        auto& play = start();
+        const auto file = fs::temp_directory_path() /
+            ("td-feedback-" + std::to_string(std::random_device{}()) + ".cfg");
+        play.preferences = file;
+        auto& labels = play.damageText;
+        labels.setEnabled(true);
+        auto& waves = *play.waveManager;
+        waves.startNewWave();
+        auto& enemy = *waves.enemies.front();
+        enemy.setHealth(3);
+        enemy.takeHit(105,DamageKind::Poison);
+        enemy.takeHit(750,DamageKind::Critical);
+        enemy.takeHit(100);
+        CHECK(labels.cursor == 2);
+        CHECK(labels.pool[0].text.getString() == "1.05");
+        CHECK(labels.pool[1].text.getString() == "1.95!");
+        CHECK(labels.pool[1].text.getCharacterSize() > labels.pool[0].text.getCharacterSize());
+        const auto y = labels.pool[0].text.getPosition().y;
+        labels.update(.5f);
+        CHECK(labels.pool[0].text.getPosition().y < y && labels.pool[0].text.getFillColor().a < 255);
+        labels.update(.4f);
+        CHECK(labels.pool[0].age >= labels.lifetime);
+        auto* slots = labels.pool.data();
+        for (int i=0; i<5000; ++i) labels.report({250,250},100,DamageKind::Standard);
+        CHECK(labels.pool.size() == labels.limit && slots == labels.pool.data());
+        labels.setEnabled(false);
+        labels.setEnabled(true);
+        int x = 320;
+        for (auto kind : {DamageKind::Standard,DamageKind::Critical,DamageKind::Poison,
+                          DamageKind::Explosion,DamageKind::Structure}) {
+            labels.report({static_cast<float>(x),310},1250,kind);
+            x += 160;
+        }
+        CHECK(labels.pool[4].text.getFillColor() == sf::Color(255,69,69));
+        auto capture = [&](const char* path) {
+            if (!std::getenv("TD_GUI_CAPTURE")) return;
+            sf::RenderTexture target;
+            CHECK(target.create(1296,720));
+            target.clear();
+            play.render(&target);
+            target.display();
+            CHECK(target.getTexture().copyToImage().saveToFile(path));
+        };
+        capture("damage.png");
+        auto click = [&](float px, float py) {
+            sf::Event event{};
+            event.type = sf::Event::MouseButtonPressed;
+            const auto point = game.window.mapCoordsToPixel({px,py});
+            event.mouseButton = {sf::Mouse::Left,point.x,point.y};
+            play.handleInput(event);
+        };
+        click(100,20);
+        CHECK(play.paused);
+        play.update(5.f);
+        CHECK(labels.pool[0].age == 0 && enemy.getPathProgress() == 0);
+        capture("paused.png");
+        click(648,330);
+        CHECK(!labels.enabled());
+        labels.report({0,0},300,DamageKind::Explosion);
+        CHECK(labels.cursor == 0 && labels.pool[0].age >= labels.lifetime);
+        {
+            GameState restored(&game.window,&game.textureManager,&game.soundManager,file);
+            CHECK(!restored.damageText.enabled());
+        }
+        fs::remove(file);
+        click(450,410);
+        CHECK(game.soundManager.getSound("Cancel").getVolume() == 95.f);
+        click(840,410);
+        CHECK(game.soundManager.getSound("Cancel").getVolume() == 100.f);
+        waves.enemies.clear();
+        waves.intermission = 15;
+        play.update(20.f);
+        CHECK(waves.intermission == 15);
+        click(648,256);
+        CHECK(!play.paused);
+        play.simulateFrame(1);
+        CHECK(waves.intermission < 14.1);
+        click(100,20);
+        click(648,485);
+        CHECK(play.transition().screen == Screen::Menu);
+    }
+
     void gui() {
+        feedbackMenu();
         sf::RenderTexture target;
         auto capture = [&](const std::string& name) {
             target.clear();

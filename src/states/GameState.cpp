@@ -2,17 +2,32 @@
 #include <charconv>
 #include <cstdlib>
 #include <random>
+#include <fstream>
+#include <algorithm>
 
 namespace {
 const char* levels[] = {"Easy","Medium","Hard"};
 }
 
-GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio) : State(renderWindow, texturesIn, audio),
+GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio,
+                     std::filesystem::path settings) : State(renderWindow, texturesIn, audio),
       difficulty(font,{20,572,508,68},"",32),
       reroll(font,{548,572,390,68},"Reroll Map",36),
       startButton(font,{965,572,300,68},"Start",44,sf::Color::Yellow),
       back(font,{1005,642,220,44},"Return",32),
-      previewHint("",font,18), upgradeUI(*texturesIn) {
+      previewHint("",font,18), upgradeUI(*texturesIn), preferences(std::move(settings)),
+      menu(font,{52,0,124,44},"Menu",26,sf::Color::Yellow),
+      resume(font,{394,226,508,60},"Resume",34,sf::Color::White),
+      numbers(font,{354,302,588,60},"",28,sf::Color::White),
+      quieter(font,{422,378,62,60},"-",38,sf::Color::Yellow),
+      volume(font,{484,378,328,60},"",28,sf::Color::White),
+      louder(font,{812,378,62,60},"+",38,sf::Color::Yellow),
+      leave(font,{354,454,588,60},"Return to Main Menu",28,sf::Color::White),
+      title(font,{390,136,516,70},"Paused",46,sf::Color::Yellow) {
+    int enabled = 1;
+    if (std::ifstream(preferences) >> enabled && (enabled == 0 || enabled == 1))
+        damageText.setEnabled(enabled != 0);
+    updateLabels();
     previewHint.setPosition(42,652);
     previewHint.setFillColor(sf::Color::Black);
     prepareBackground("GameStateBG");
@@ -49,13 +64,13 @@ bool GameState::checkForDefeat(int elapsedSeconds) {
 
 void GameState::updateKeybinds(const float&)
 {
-	this->checkForQuit();
+    // Escape is handled once on KeyPressed so holding it cannot also leave the game.
 
 }
 
 void GameState::simulateFrame(double seconds) {
     // Movement, collisions and attack cooldowns share one clock at every render rate.
-    if (draft->active()) return;
+    if (paused || draft->active()) return;
     accumulated += seconds;
     constexpr float step = static_cast<float>(balance::tick);
     while (accumulated + 1e-9 >= balance::tick && player->getHealth() > 0) {
@@ -78,7 +93,14 @@ void GameState::update(const float& dt)
 	this->updateMousePos();
 	this->updateKeybinds(dt);
 
-	if (!preview) returnButton->update(this->mousePos);
+    if (paused && next.screen == Screen::Stay) {
+        for (auto* control : {&resume,&numbers,&quieter,&louder,&leave}) control->update(mousePos);
+        return;
+    }
+    if (!preview) {
+        menu.update(mousePos);
+        returnButton->update(mousePos);
+    }
 	if (!preview && returnButton->isPressed()) {
 		this->soundManager->getSound("ButtonClick").play();
 
@@ -97,6 +119,13 @@ void GameState::update(const float& dt)
         }
         return;
     }
+    if (next.screen == Screen::Menu) {
+        soundManager->getMusic("GameplayTheme").stop();
+        soundManager->getMusic("MainTheme").play();
+        soundManager->getMusic("MainTheme").setLoop(true);
+        return;
+    }
+    damageText.update(dt);
     const int previousWave = waveManager->getWaveNumber();
     simulateFrame(dt);
     if (waveManager->getWaveNumber() != previousWave) soundManager->getSound("NextWave").play();
@@ -104,21 +133,17 @@ void GameState::update(const float& dt)
     if (waitForMouseUp && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) waitForMouseUp = false;
     gameplayUI->pollInput(inputEnabled && !draft->active() && !waitForMouseUp);
     for (const auto& tower : towers) {
-        tower->handleMouseInteraction(mousePos);
+        tower->handleMouseInteraction(gameplayUI->placing() ? sf::Vector2f(-1000,-1000) : mousePos);
     }
-    gameplayUI->update(towers);
+    gameplayUI->update(towers,dt);
 
-	const auto elapsedSeconds = static_cast<int>(gameClock.getElapsedTime().asMicroseconds() / 1'000'000);
+	const auto elapsedSeconds = static_cast<int>((gameClock.getElapsedTime()-pausedTime).asMicroseconds() / 1'000'000);
 	if (checkForDefeat(elapsedSeconds)) {
 		this->soundManager->getMusic("GameplayTheme").stop();
 		this->soundManager->getMusic("GameoverTheme").play();
 		this->soundManager->getMusic("GameoverTheme").setLoop(1);
 
 		next = {Screen::GameOver, player->getScore(), elapsedSeconds / 60, elapsedSeconds % 60};
-	} else if (next.screen == Screen::Menu) {
-		soundManager->getMusic("GameplayTheme").stop();
-		soundManager->getMusic("MainTheme").play();
-		soundManager->getMusic("MainTheme").setLoop(true);
 	}
 
 }
@@ -148,9 +173,13 @@ void GameState::render(sf::RenderTarget* target)
 	for (const auto& tower : towers) {
 		tower->render(target);
 	}
-    for (const auto& enemy : waveManager->getEnemies()) enemy->drawHealthOnHover(*target, mousePos);
+    if (gameplayUI->placing()) gameplayUI->renderPlacement(*target);
+    else for (const auto& enemy : waveManager->getEnemies()) enemy->drawHealthOnHover(*target, mousePos);
+    damageText.render(*target);
     if (!draft->active()) gameplayUI->renderOverlay(target);
-    upgradeUI.render(*target,mousePos,*draft,towers,*player,waveManager->choices(),showGlobals);
+    if (!gameplayUI->placing()) upgradeUI.render(*target,mousePos,*draft,towers,*player,waveManager->choices(),showGlobals);
+    menu.render(target);
+    if (paused) renderPause(*target);
 }
 
 void GameState::regenerate(const MapGenerationConfig& config, const std::string& fallback) {
@@ -183,19 +212,82 @@ void GameState::begin() {
     if (!preview || !map) return;
     const auto& profile = balance::profile(level);
     player = std::make_unique<Player>(profile.hp,0,profile.money);
-    waveManager = std::make_unique<WaveManager>(map.get(),player.get(),textureManager,level);
+    waveManager = std::make_unique<WaveManager>(map.get(),player.get(),textureManager,level,&damageText);
     gameplayUI = std::make_unique<GameplayUI>(window,textureManager,soundManager,waveManager.get(),player.get(),map.get());
     draft = std::make_unique<UpgradeDraft>(*player,*waveManager,towers);
     preview = false;
     gameClock.restart();
 }
 
+void GameState::updateLabels() {
+    numbers.setLabel(damageText.enabled() ? "Damage Numbers: ON" : "Damage Numbers: OFF");
+    volume.setLabel("Audio " + std::to_string(std::lround(soundManager->getSound("Cancel").getVolume())) + "%");
+}
+
+void GameState::unpause() {
+    pausedTime += pauseClock.getElapsedTime();
+    paused = false;
+    waitForMouseUp = true;
+}
+
+void GameState::pauseClick(sf::Vector2f pos) {
+    if (resume.contains(pos)) {
+        unpause();
+    } else if (numbers.contains(pos)) {
+        damageText.setEnabled(!damageText.enabled());
+        std::ofstream file(preferences);
+        if (!(file << damageText.enabled() << std::endl))
+            std::cerr << "Cannot save damage number preference\\n";
+    } else if (quieter.contains(pos) || louder.contains(pos)) {
+        const float amount = louder.contains(pos) ? 5.f : -5.f;
+        soundManager->setVolume(std::clamp(soundManager->getSound("Cancel").getVolume()+amount,0.f,100.f));
+    } else if (leave.contains(pos)) {
+        next = {Screen::Menu};
+    } else return;
+    updateLabels();
+    soundManager->getSound("ButtonClick").play();
+}
+
+void GameState::renderPause(sf::RenderTarget& target) const {
+    sf::RectangleShape shade({1296,720});
+    shade.setFillColor({12,8,6,158});
+    target.draw(shade);
+    drawWoodPanel(target,textureManager->getTexture("GameStateBG"),{322,108,652,448},{255,210,65});
+    sf::RectangleShape row({596,60});
+    row.setFillColor({46,25,18,215});
+    for (int i=0; i<4; ++i) {
+        row.setPosition(350,226+76.f*static_cast<float>(i));
+        target.draw(row);
+    }
+    for (auto* control : {&title,&resume,&numbers,&quieter,&volume,&louder,&leave})
+        control->render(&target);
+}
+
 void GameState::handleInput(sf::Event& e) {
+    if (paused) {
+        if (e.type == sf::Event::MouseButtonPressed && e.mouseButton.button == sf::Mouse::Left)
+            pauseClick(window->mapPixelToCoords({e.mouseButton.x,e.mouseButton.y}));
+        else if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::Escape)
+            unpause();
+        return;
+    }
+    if (e.type == sf::Event::KeyPressed && e.key.code == sf::Keyboard::Escape) {
+        if (gameplayUI && gameplayUI->placing()) gameplayUI->cancelPurchase();
+        else next = {Screen::Menu};
+        return;
+    }
     if (e.type == sf::Event::KeyReleased && e.key.code == sf::Keyboard::F3) debug = !debug;
     if (!preview && !draft->active() && e.type == sf::Event::KeyReleased && e.key.code == sf::Keyboard::G)
         showGlobals = !showGlobals;
     if (e.type != sf::Event::MouseButtonPressed || e.mouseButton.button != sf::Mouse::Left) return;
     if (!preview) {
+        if (menu.contains(window->mapPixelToCoords({e.mouseButton.x,e.mouseButton.y}))) {
+            paused = true;
+            pauseClock.restart();
+            gameplayUI->pollInput(false);
+            soundManager->getSound("ButtonClick").play();
+            return;
+        }
         if (draft->active() && upgradeUI.click(window->mapPixelToCoords({e.mouseButton.x,e.mouseButton.y}),*draft,towers)) {
             soundManager->getSound("ButtonClick").play();
             waitForMouseUp = true;
@@ -229,7 +321,7 @@ void GameState::buildOverlay() {
     diagnostics = sf::Text(source + "   " + levels[static_cast<int>(level)],font,22);
     diagnostics.setOutlineThickness(2);
     diagnostics.setOutlineColor(sf::Color::Black);
-    diagnostics.setPosition(80,7);
+    diagnostics.setPosition(190,7);
     arrows.clear();
     const auto& points = map->waypoints();
     auto vertex = [&](sf::Vector2f v) { arrows.append(sf::Vertex(v,sf::Color::Yellow)); };

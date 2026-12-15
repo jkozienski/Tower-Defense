@@ -7,6 +7,7 @@
 class WaveManager {
     friend struct GameTests;
     std::vector<std::unique_ptr<Enemy>> enemies;
+    DamageSink* feedback;
     TextureManager* textureManager;
     Map* map;
     Player* player;
@@ -20,7 +21,7 @@ class WaveManager {
     void generateWave();
 
 public:
-    WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty);
+    WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, DamageSink* sink = nullptr);
 
     [[nodiscard]] bool getWaveExists() const { return !enemies.empty(); }
     [[nodiscard]] float remainingFraction() const {

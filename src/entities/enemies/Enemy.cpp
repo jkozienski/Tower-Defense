@@ -45,15 +45,22 @@ const sf::RectangleShape& Enemy::getShape() const
     return this->shape;
 }
 
-void Enemy::setPosition(sf::Vector2f& newPosition)
-{
-    this->shape.setPosition(this->position.x = newPosition.x, this->position.y = newPosition.y);
-    this->sprite.setPosition(this->position.x = newPosition.x, this->position.y = newPosition.y);
-
+void Enemy::setPosition(sf::Vector2f newPosition) {
+    // Targeting still uses the tile corner. Only the artwork pivots at its center.
+    position = newPosition;
+    shape.setPosition(position);
+    sprite.setPosition(position + sf::Vector2f(map->getWidthTile()/2, map->getHeightTile()/2));
 }
 
 void Enemy::setHealth(int newHealth) { health = newHealth*100; }
-void Enemy::takeHit(int hundredths) { health = std::max(0,health-hundredths); }
+void Enemy::takeHit(int hundredths, DamageKind kind) {
+    const int before = health;
+    health = std::max(0,health-hundredths);
+    if (feedback && before > health) {
+        const auto box = getGlobalBounds();
+        feedback->report({box.left + box.width/2, box.top}, before-health, kind);
+    }
+}
 void Enemy::setDamage(int newDamage){this->damage = newDamage;}
 void Enemy::setSpeed(float newSpeed){this->speed = newSpeed;}
 
@@ -78,17 +85,48 @@ void Enemy::drawHealthOnHover(sf::RenderTarget& target, sf::Vector2f cursor) con
     target.draw(bar);
 }
 
-sf::FloatRect Enemy::getGlobalBounds() const
-{
-    return this->sprite.getGlobalBounds();
+sf::FloatRect Enemy::getGlobalBounds() const {
+    // Using the rotated bounding box would enlarge the hit area during turns.
+    const auto topLeft = sprite.getPosition() - sprite.getOrigin();
+    const auto bounds = sprite.getLocalBounds();
+    return {topLeft.x, topLeft.y, bounds.width, bounds.height};
 }
 
 void Enemy::alignSprite() {
-    // Tower targeting uses the top-left corner of the occupied tile.
     const auto bounds = sprite.getLocalBounds();
-    sprite.setOrigin((bounds.width-map->getWidthTile())/2, (bounds.height-map->getHeightTile())/2);
+    sprite.setOrigin(bounds.width/2, bounds.height/2);
     shape.setOrigin((shape.getSize().x-map->getWidthTile())/2, (shape.getSize().y-map->getHeightTile())/2);
-    sprite.setPosition(position);
+    setPosition(position);
+    updateFacing();
+}
+
+void Enemy::updateFacing() {
+    const auto& points = map->waypoints();
+    const auto& distances = map->cumulativeDistances();
+    // The sprites face right. Screen Y increases downwards in SFML.
+    auto heading = [&](std::size_t end) {
+        const auto d = points[end] - points[end-1];
+        if (d.x != 0) return d.x > 0 ? 0.f : 180.f;
+        return d.y > 0 ? 90.f : 270.f;
+    };
+    const auto end = std::min(nextPoint, points.size()-1);
+    const auto start = end-1;
+    const auto pivot = travelled-distances[start] < distances[end]-travelled ? start : end;
+    float angle = heading(end);
+    if (pivot > 0 && pivot+1 < points.size()) {
+        // Blend over a quarter of a tile on either side of the nearest corner.
+        // Using dt-integrated distance keeps the pose independent of frame boundaries.
+        const double halfTurn = 0.25 * std::min(distances[pivot]-distances[pivot-1],
+                                               distances[pivot+1]-distances[pivot]);
+        const double offset = travelled-distances[pivot];
+        if (std::abs(offset) < halfTurn) {
+            const float t = static_cast<float>(0.5 + offset/(2*halfTurn));
+            const float from = heading(pivot);
+            const float delta = std::remainder(heading(pivot+1)-from,360.f);
+            angle = from + delta*t*t*(3.f-2.f*t);
+        }
+    }
+    if (angle != sprite.getRotation()) sprite.setRotation(angle);
 }
 
 double Enemy::getPathProgress() const {
@@ -121,4 +159,5 @@ void Enemy::moveToNextTile(const Map* levelMap, const float& dt) {
     }
     auto corner = center - sf::Vector2f(levelMap->getWidthTile()/2,levelMap->getHeightTile()/2);
     setPosition(corner);
+    updateFacing();
 }

@@ -1,3 +1,4 @@
+#include "ui/MenuUI.h"
 #include "ui/UpgradeUI.h"
 #include <iomanip>
 #include <sstream>
@@ -25,22 +26,7 @@ sf::FloatRect UpgradeUI::cardBox(std::size_t i, std::size_t count) {
     return {left+16.f+382.f*static_cast<float>(i),158,350,354};
 }
 
-void UpgradeUI::panel(sf::RenderTarget& out, sf::FloatRect box, sf::Color border) const {
-    sf::RectangleShape frame({box.width,box.height});
-    frame.setPosition(box.left,box.top);
-    frame.setFillColor(border);
-    frame.setOutlineThickness(4);
-    frame.setOutlineColor({30,18,16});
-    out.draw(frame);
-    // Tile a strip of the existing wooden HUD without stretching the grain.
-    auto& texture = assets.getTexture("GameStateBG");
-    for (int y = 6; y < static_cast<int>(box.height)-6; y += 144) {
-        const int h = std::min(144,static_cast<int>(box.height)-6-y);
-        sf::Sprite wood(texture,{0,540,static_cast<int>(box.width)-12,h});
-        wood.setPosition(box.left+6,box.top+static_cast<float>(y));
-        out.draw(wood);
-    }
-}
+
 
 void UpgradeUI::label(sf::RenderTarget& out, const std::string& value, float x, float y,
                       unsigned pixels, sf::Color color) const {
@@ -56,7 +42,7 @@ void UpgradeUI::label(sf::RenderTarget& out, const std::string& value, float x, 
 bool UpgradeUI::click(sf::Vector2f pos, UpgradeDraft& draft, const UpgradeDraft::Towers& towers) const {
     if (draft.selected()) {
         for (auto& tower : towers)
-            if (tower->sprite.getGlobalBounds().contains(pos)) return draft.assign(*tower);
+            if (tower->footprint().contains(pos)) return draft.assign(*tower);
     } else {
         for (std::size_t i = 0; i < draft.cards().size(); ++i)
             if (cardBox(i,draft.cards().size()).contains(pos)) return draft.choose(i);
@@ -85,7 +71,7 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
                 highlight.setFillColor(gold);
                 out.draw(highlight);
             }
-            panel(out,box,color);
+            drawWoodPanel(out,assets.getTexture("GameStateBG"),box,color);
             label(out,tiers[card.rarity],x,198,23,color);
             sf::Sprite icon(assets.getTexture(def.icon));
             const auto b = icon.getLocalBounds();
@@ -107,12 +93,12 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
 
     if (draft.selected()) {
         const auto card = *draft.selected();
-        panel(out,{132,548,1032,150},gold);
+        drawWoodPanel(out,assets.getTexture("GameStateBG"),{132,548,1032,150},gold);
         label(out,"Choose a highlighted tower",648,590,26);
         label(out,std::string(definitions[card.kind].name)+"  "+value(card),648,652,30,gold);
         for (const auto& t : towers) {
             if (!draft.eligible(*t)) continue;
-            const auto box = t->sprite.getGlobalBounds();
+            const auto box = t->footprint();
             sf::RectangleShape outline({box.width,box.height});
             outline.setPosition(box.left,box.top);
             outline.setFillColor({255,225,0,45});
@@ -127,7 +113,7 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
     const float x = cursor.x < 648 ? 956.f : 340.f;
     if (globals && !draft.active()) {
         const auto& g = player.globals();
-        panel(out,{x-270,124,540,270},gold);
+        drawWoodPanel(out,assets.getTexture("GameStateBG"),{x-270,124,540,270},gold);
         label(out,"Global upgrades",x,168,26,gold);
         label(out,"HP  "+std::to_string(player.getHealth())+" / "+std::to_string(player.getMaxHP())+
               "   Max +"+std::to_string(player.getMaxHP()-player.getStartingHP()),x,226,20);
@@ -136,9 +122,9 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
         return;
     }
     for (const auto& t : towers) {
-        if (!t->sprite.getGlobalBounds().contains(cursor)) continue;
+        if (!t->footprint().contains(cursor)) continue;
         const auto& m = t->local();
-        panel(out,{x-270,115,540,312},gold);
+        drawWoodPanel(out,assets.getTexture("GameStateBG"),{x-270,115,540,312},gold);
         label(out,"Tower stats",x,155,25,gold);
         auto row = [&](Kind kind, float y, const std::string& stat) {
             label(out,std::string(definitions[kind].name)+"  "+stat+"  +"+

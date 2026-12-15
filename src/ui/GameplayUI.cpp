@@ -1,4 +1,6 @@
 #include <stdexcept>
+#include <algorithm>
+#include <cmath>
 #include "ui/GameplayUI.h"
 
 namespace {
@@ -90,36 +92,33 @@ void GameplayUI::updateCoinAmount() {
         displayedCoins = player->getCoins();
         coinAmount.setString(std::to_string(displayedCoins));
     }
-    if (selection || !turretSelected()) return;
-    for (std::size_t i = 0; i < menuTowers.size(); ++i) {
-        if (menuTowers[i].getGlobalBounds().contains(mousePos) && player->getCoins() >= prices[i]) {
-            selection = i;
-            paid = prices[i];
-            player->decreaseCoins(paid);
-            return;
-        }
-    }
+}
+
+void GameplayUI::clearSelection() {
+    selection.reset();
+    paid = 0;
+    preview = {};
+    previewVisible = false;
+    targetCell.reset();
+    freeCells.clear();
+    buildSites.clear();
 }
 
 void GameplayUI::cancelPurchase() {
     if (!selection) return;
     soundManager->getSound("Cancel").play();
     player->increaseCoins(paid);
-    selection.reset();
-    preview = {};
+    clearSelection();
 }
 
 void GameplayUI::pausePurchase() {
-    if (selection) {
-        player->increaseCoins(paid);
-        selection.reset();
-        preview = {};
-    }
+    player->increaseCoins(paid);
+    clearSelection();
     pollInput(false);
 }
 
 void GameplayUI::updateHealth() {
-    const int count = player->getMaxHP();
+    const int count = (player->getMaxHP()+1)/2;
     if (displayedHealth == player->getHealth() && static_cast<int>(healthSprites.size()) == count) return;
     displayedHealth = player->getHealth();
     healthSprites.resize(static_cast<std::size_t>(count));
@@ -131,7 +130,9 @@ void GameplayUI::updateHealth() {
     }
     for (int i = 0; i < count; ++i) {
         auto& heart = healthSprites[i];
-        auto& texture = textureManager->getTexture(i < displayedHealth ? "HPfull" : "HPnull");
+        const int remaining = displayedHealth - 2*i;
+        const auto* key = remaining >= 2 ? "HPfull" : remaining == 1 ? "HPhalf" : "HPnull";
+        auto& texture = textureManager->getTexture(key);
         heart.setTexture(texture,true);
         const float scale = static_cast<float>(step-2)/static_cast<float>(texture.getSize().x);
         heart.setScale(scale,scale);
@@ -150,26 +151,116 @@ std::unique_ptr<Tower> GameplayUI::createTower(std::size_t index) const {
     }
 }
 
-void GameplayUI::buyTower(std::vector<std::unique_ptr<Tower>>& towers) {
-    if (!selection || !turretSelected()) return;
-    const auto width = map->getWidthTile();
-    const auto height = map->getHeightTile();
-    const int x = static_cast<int>(mousePos.x / width);
-    const int y = static_cast<int>(mousePos.y / height);
-    const sf::FloatRect cell(static_cast<float>(x) * width, static_cast<float>(y) * height, width, height);
-    for (const auto& tower : towers) {
-        if (tower->sprite.getGlobalBounds().intersects(cell)) return;
+void GameplayUI::refreshSites(const std::vector<std::unique_ptr<Tower>>& towers) {
+    // The board is static until this purchase finishes. Batch the free tiles once.
+    freeCells.clear();
+    buildSites.clear();
+    const auto size = map->getSize();
+    const float w = map->getWidthTile(), h = map->getHeightTile();
+    for (int row = 0; row < size.y; ++row) {
+        for (int col = 0; col < size.x; ++col) {
+            const float x = static_cast<float>(col), y = static_cast<float>(row);
+            if (!map->canPlaceTower(x,y)) continue;
+            const sf::FloatRect cell(x*w,y*h,w,h);
+            if (std::any_of(towers.begin(),towers.end(),[&](const auto& t){
+                return t->footprint().intersects(cell);
+            })) continue;
+            freeCells.push_back(cell);
+            const float l = cell.left+2, r = cell.left+w-2, top = cell.top+2, bottom = cell.top+h-2;
+            for (auto v : {sf::Vector2f(l,top),sf::Vector2f(r,top),sf::Vector2f(r,bottom),sf::Vector2f(l,bottom)})
+                buildSites.append(sf::Vertex(v,{24,146,69,55}));
+        }
+    }
+}
+
+bool GameplayUI::canBuy() const {
+    return selection && targetCell && player->getCoins()+paid >= prices[*selection];
+}
+
+void GameplayUI::updatePlacement(float dt) {
+    const auto previous = targetCell;
+    targetCell.reset();
+    const auto hovered = std::find_if(freeCells.begin(),freeCells.end(),
+        [&](const sf::FloatRect& cell) { return cell.contains(mousePos); });
+    // Crossing a road, occupied cell or map edge always releases the lock.
+    if (hovered != freeCells.end()) {
+        const auto center = [](const sf::FloatRect& cell) {
+            return sf::Vector2f(cell.left+cell.width/2,cell.top+cell.height/2);
+        };
+        const auto offset = mousePos-center(*hovered);
+        if (offset.x*offset.x + offset.y*offset.y <= balance::snapRadius*balance::snapRadius)
+            targetCell = *hovered;
+        if (previous) {
+            const auto delta = mousePos-center(*previous);
+            if (std::abs(delta.x) < previous->width/2 + balance::snapHysteresis &&
+                std::abs(delta.y) < previous->height/2 + balance::snapHysteresis)
+                targetCell = previous;
+        }
     }
 
-    preview.setTexture(textureManager->getTexture(textures[*selection]), true);
-    if (!map->canPlaceTower(static_cast<float>(x), static_cast<float>(y))) return;
+    auto goal = mousePos;
+    if (targetCell) goal = {targetCell->left+targetCell->width/2,targetCell->top+targetCell->height/2};
+    const auto gap = preview.getPosition()-goal;
+    const float maxTravel = 1.5f * std::max(map->getWidthTile(),map->getHeightTile());
+    // Start at the cursor on entry and after a large jump, without sweeping across the board.
+    if (previewVisible && dt > 0 && gap.x*gap.x+gap.y*gap.y <= maxTravel*maxTravel)
+        preview.setPosition(goal + gap*std::exp(-balance::previewResponse*dt));
+    else preview.setPosition(goal);
+    previewVisible = mousePos.y >= 0 && mousePos.y < 528 && mousePos.x >= 0 &&
+                     mousePos.x < window->getView().getSize().x;
+    previewRange.setPosition(preview.getPosition());
+}
 
+void GameplayUI::buyTower(std::vector<std::unique_ptr<Tower>>& towers, float dt) {
+    if (turretSelected()) {
+        for (std::size_t i = 0; i < menuTowers.size(); ++i) {
+            if (!menuTowers[i].getGlobalBounds().contains(mousePos)) continue;
+            player->increaseCoins(paid);
+            clearSelection();
+            selection = i;
+            paid = player->getCoins() >= prices[i] ? prices[i] : 0;
+            player->decreaseCoins(paid);
+            preview.setTexture(textureManager->getTexture(textures[i]),true);
+            preview.setOrigin(24,32);
+            const float radius = static_cast<float>(balance::towers[i].radius);
+            previewRange.setRadius(radius);
+            previewRange.setOrigin(radius,radius);
+            previewRange.setPointCount(64);
+            previewRange.setOutlineThickness(-2);
+            highlight.setOutlineThickness(-3);
+            refreshSites(towers);
+            break;
+        }
+    }
+    if (!selection) return;
+    updatePlacement(dt);
+    const bool valid = canBuy();
+    const sf::Color tint = valid ? sf::Color(30,232,88) : sf::Color(255,52,55);
+    preview.setColor(valid ? sf::Color(165,255,170,178) : sf::Color(255,135,135,175));
+    previewRange.setFillColor({tint.r,tint.g,tint.b,45});
+    previewRange.setOutlineColor({tint.r,tint.g,tint.b,220});
+    highlight.setFillColor({tint.r,tint.g,tint.b,105});
+    highlight.setOutlineColor(tint);
+    if (targetCell) {
+        highlight.setSize({targetCell->width,targetCell->height});
+        highlight.setPosition(targetCell->left,targetCell->top);
+    }
+    if (!turretSelected() || !valid) return;
     auto tower = createTower(*selection);
-    tower->setPosition(cell.left, cell.top);
+    tower->setPosition(targetCell->left,targetCell->top);
     towers.push_back(std::move(tower));
-    selection.reset();
-    preview = {};
+    player->decreaseCoins(prices[*selection]-paid);
+    clearSelection();
     soundManager->getSound("TowerBuy").play();
+}
+
+void GameplayUI::renderPlacement(sf::RenderTarget& target) const {
+    if (!selection) return;
+    target.draw(buildSites);
+    if (!previewVisible) return;
+    target.draw(previewRange);
+    if (targetCell) target.draw(highlight);
+    target.draw(preview);
 }
 
 bool GameplayUI::turretSelected() const
@@ -317,10 +408,11 @@ void GameplayUI::pollInput(bool enabled) {
 
 }
 
-void GameplayUI::update(std::vector<std::unique_ptr<Tower>>& towers) {
-    this->updateCoinAmount();
+void GameplayUI::update(std::vector<std::unique_ptr<Tower>>& towers, float dt) {
     this->updateHealth();
-    buyTower(towers);
+    if (RightMouseClick()) cancelPurchase();
+    else buyTower(towers,dt);
+    this->updateCoinAmount();
     timeFill.setScale(waveManager->remainingFraction(), 1.f);
     if (displayedSeconds != waveManager->secondsUntilWave()) {
         displayedSeconds = waveManager->secondsUntilWave();
@@ -340,7 +432,6 @@ void GameplayUI::update(std::vector<std::unique_ptr<Tower>>& towers) {
         playerScore.setString(std::to_string(displayedScore));
     }
 
-    if (RightMouseClick()) cancelPurchase();
 }
 
 void GameplayUI::render(sf::RenderTarget* target) {
@@ -376,11 +467,6 @@ void GameplayUI::render(sf::RenderTarget* target) {
 void GameplayUI::renderOverlay(sf::RenderTarget* target) {
     target->draw(this->waveIconSprite);
 
-    if (preview.getTexture()) {
-        const auto bounds = preview.getGlobalBounds();
-        preview.setPosition(mousePos.x - bounds.width / 2, mousePos.y - bounds.height / 2);
-        target->draw(preview);
-    }
     target->draw(this->playerScore);
     target->draw(this->scoreText);
     if (displayedSeconds > 0) {

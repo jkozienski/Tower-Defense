@@ -6,8 +6,8 @@
 #include <random>
 #include <cmath>
 
-WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty)
-    : textureManager(texturesIn), map(levelMap), player(owner), level(difficulty) {}
+WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, DamageSink* sink)
+    : feedback(sink), textureManager(texturesIn), map(levelMap), player(owner), level(difficulty) {}
 
 void WaveManager::generateWave() {
     const auto wave = balance::wave(level,currentWaveNumber);
@@ -17,6 +17,7 @@ void WaveManager::generateWave() {
         for (int j = 0; j < wave.count[i]; ++j) {
             enemies.push_back(std::make_unique<Unit>(spawn,wave.hp[i],wave.hp[i],1,wave.speed,
                 stats.coins,stats.score,map,textureManager,player));
+            enemies.back()->setDamageSink(feedback);
             spawn.x -= map->getWidthTile()*stats.spacing;
         }
     };

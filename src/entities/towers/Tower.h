@@ -16,6 +16,8 @@ class Tower
 {
     friend struct GameTests;
     [[nodiscard]] const Enemy* detectEnemies() const;
+    void turnTowards(const Enemy& target, float dt);
+    sf::Vector2f muzzle() const;
     void fire(const Enemy& target);
 
 protected:
@@ -47,6 +49,7 @@ public:
     virtual void displayInfo() const = 0;
     virtual void updateMousePos(sf::RenderWindow* window) = 0;
     void setPosition(float x, float y);
+    sf::FloatRect footprint() const;
     sf::Vector2f& getPosition();
     void handleMouseInteraction(const sf::Vector2f& cursor);
 

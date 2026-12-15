@@ -11,6 +11,11 @@ inline constexpr std::array<TowerStats,3> towers{{
     {50,3,120,425}, {125,13,176,758}, {225,7,158,200}
 }};
 inline constexpr float projectileSpeed = 700.f;
+inline constexpr float towerTurnDegreesPerSecond = 720.f;
+// Placement distances use logical pixels in the fixed SFML view.
+inline constexpr float snapRadius = 34.f;
+inline constexpr float snapHysteresis = 3.f;
+inline constexpr float previewResponse = 46.f; // exponential decay per second
 inline constexpr double tick = 1.0/120;
 inline constexpr int breakSeconds = 30;
 struct Profile {
@@ -20,9 +25,9 @@ struct Profile {
     double hpScale, growth, countGrowth;
 };
 inline constexpr std::array<Profile,3> profiles{{
-    {7,520,22, 49,60,60,100,10,14, 7,140,185, 1.02,0.135,1.75},
-    {5,500,20, 41,48,48,82,6,12,   8,150,195, 1.03,0.14,1.8},
-    {4,490,18, 36,40,42,70,6,8,    8,152,205, 1.03,0.14,1.8}
+    {14,520,22, 49,60,60,100,10,14, 7,140,185, 1.02,0.135,1.75},
+    {10,500,20, 41,48,48,82,6,12,   8,150,195, 1.03,0.14,1.8},
+    {8,490,18, 36,40,42,70,6,8,    8,152,205, 1.03,0.14,1.8}
 }};
 constexpr const Profile& profile(Difficulty level) { return profiles[static_cast<std::size_t>(level)]; }
 struct EnemyStats { int hp, coins, score; float spacing; };

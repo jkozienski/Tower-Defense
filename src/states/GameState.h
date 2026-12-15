@@ -1,6 +1,8 @@
 #pragma once
 #include "core/State.h"
 #include "ui/MenuUI.h"
+#include "ui/FloatingDamageText.h"
+#include <filesystem>
 #include "ui/UpgradeUI.h"
 #include "entities/enemies/Enemy.h"
 #include "ui/GameplayUI.h"
@@ -13,6 +15,7 @@ class GameState : public State
 {
     friend struct GameTests;
 private:
+    FloatingDamageText damageText{font};
     Difficulty level = Difficulty::Medium;
     std::uint32_t seed = 0;
     bool fromFile = false, debug = false, preview = true;
@@ -33,6 +36,15 @@ private:
 	std::unique_ptr<GameplayUI> gameplayUI;
 
     UpgradeUI upgradeUI;
+    bool paused = false;
+    sf::Clock pauseClock;
+    sf::Time pausedTime;
+    std::filesystem::path preferences;
+    MenuUI menu, resume, numbers, quieter, volume, louder, leave, title;
+    void updateLabels();
+    void unpause();
+    void pauseClick(sf::Vector2f pos);
+    void renderPause(sf::RenderTarget& target) const;
     std::unique_ptr<UpgradeDraft> draft;
     bool showGlobals = false;
     bool waitForMouseUp = false;
@@ -44,7 +56,8 @@ private:
 	[[nodiscard]] bool checkForDefeat(int elapsedSeconds);
 
 public:
-	GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio);
+	GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio,
+              std::filesystem::path settings = "damage-numbers.cfg");
 
 	void handleInput(sf::Event& event) override;
     void updateKeybinds(const float& dt) override;

@@ -96,6 +96,15 @@ Run `ctest --test-dir build/Release -V -R upgrades` to check the draft,
 stacking, HP, payout and rarity distribution. Set TD_GUI_CAPTURE=1 to save
 sample renders in the build directory.
 
+## Magnetic placement
+
+Choose a tower, then move over a free tile. The outlined tile is the actual
+destination even while the preview is moving. Verify that small pointer motions
+across a shared edge retain the same tile, that moving farther selects its
+neighbour, and that occupied cells and roads release the lock immediately.
+Adjust snapRadius, snapHysteresis and previewResponse in src/game/Balance.h.
+The combat test checks these interactions and interpolation at 30-240 FPS.
+
 ## Manual session
 
 Record the commit, configuration, Windows version, GPU, session length and failures.
@@ -105,13 +114,13 @@ so that submitting scores does not affect the player's leaderboard.
 - [ ] Launch the game. Check the icon, background, font, music and responsive menu.
 - [ ] Open each menu entry and return. Verify hover and click feedback.
 - [ ] Adjust volume in Options. Listen for changes to music and effects after returning.
-- [ ] Start a game. On Medium expect 5 HP, 500 coins, zero score and no placed towers.
-- [ ] Buy each tower. Verify costs of 50, 125 and 225 coins. Reject unaffordable purchases.
-- [ ] Try a path tile and an occupied tile. Cancel with right click and verify one refund.
+- [ ] Start a game. On Medium expect 10 HP (five hearts), 500 coins, zero score and no placed towers.
+- [ ] Buy each tower. Verify costs of 50, 125 and 225 coins. Show a red preview for unaffordable purchases and block placement.
+- [ ] Try a path tile and an occupied tile. Cancel with right click or Escape and verify one refund.
 - [ ] Place towers on free tiles and hover over them to check the range overlay.
 - [ ] Start a wave. Check the route and prevent a second wave while enemies remain.
 - [ ] Watch shots, hits, explosions and enemy removal. Check score and coin rewards.
-- [ ] Let enemies escape. Verify one HP lost per escape and correct heart icons.
+- [ ] Let enemies escape. Verify one HP (half a heart) lost per escape and correct heart icons.
 - [ ] Hover over enemies to check HP. Verify the 30-second countdown, automatic start and manual early start. Victory is inapplicable because waves are endless.
 - [ ] Reach zero HP. Check Game Over, elapsed time, score and music at the next HP check.
 - [ ] Submit a valid name. Reopen the leaderboard after restart and check descending order and the eight-row limit.

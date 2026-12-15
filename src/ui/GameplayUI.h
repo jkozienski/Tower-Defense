@@ -63,9 +63,18 @@ private:
     std::array<sf::Sprite, 3> menuTowers;
     std::optional<std::size_t> selection;
     sf::Sprite preview;
+    sf::CircleShape previewRange;
+    sf::RectangleShape highlight;
+    sf::VertexArray buildSites{sf::Quads};
+    std::vector<sf::FloatRect> freeCells;
+    std::optional<sf::FloatRect> targetCell;
+    bool previewVisible = false;
+    void updatePlacement(float dt);
+    void refreshSites(const std::vector<std::unique_ptr<Tower>>& towers);
+    void clearSelection();
+    bool canBuy() const;
 
     std::unique_ptr<Tower> createTower(std::size_t index) const;
-    void cancelPurchase();
 
     bool isHoveringIcon=false;
 
@@ -84,14 +93,17 @@ public:
     bool RightMouseClick();
     void updateCoinAmount();
     void updateHealth();
-    void buyTower(std::vector<std::unique_ptr<Tower>>& towers);
+    void buyTower(std::vector<std::unique_ptr<Tower>>& towers, float dt);
     bool turretSelected() const;
     void checkWaveButton();
 
+    bool placing() const { return selection.has_value(); }
+    void cancelPurchase();
+    void renderPlacement(sf::RenderTarget& target) const;
     void pausePurchase();
     void pollInput(bool enabled);
     [[nodiscard]] sf::Vector2f cursorPosition() const { return mousePos; }
-    void update(std::vector<std::unique_ptr<Tower>>& towers);
+    void update(std::vector<std::unique_ptr<Tower>>& towers, float dt = 0.f);
     void renderOverlay(sf::RenderTarget* target);
     void render(sf::RenderTarget* target);
 

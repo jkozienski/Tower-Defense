@@ -45,6 +45,7 @@ void Game::initTextures()
     textureManager.loadTexture("TankHard", "assets/textures/enemies/Tank3.png");
 
     textureManager.loadTexture("HPfull", "assets/textures/ui/HPfull.png");
+    textureManager.loadTexture("HPhalf", "assets/textures/ui/HPhalf.png");
     textureManager.loadTexture("HPnull", "assets/textures/ui/HPnull.png");
 
     textureManager.loadTexture("TurretLVL1", "assets/textures/towers/Turret1.png");

@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include "game/DamageSink.h"
 
 #include <SFML/Graphics.hpp>
 
@@ -8,12 +9,14 @@
 #include "entities/Player.h"
 
 class Enemy {
+    friend struct GameTests;
+    DamageSink* feedback = nullptr;
 protected:
 	sf::RectangleShape shape;
 	sf::Sprite sprite;
 	sf::Texture texture;
 	sf::Vector2f position;
-	sf::Vector2f positionCentre;
+    void updateFacing();
 
 	TextureManager* textureManager;
 	Map* map;
@@ -53,9 +56,10 @@ public:
 	const bool& getAlive() const;
 	const bool& getFinished() const;
 	const sf::RectangleShape& getShape() const;
-	void setPosition(sf::Vector2f& position);
+	void setPosition(sf::Vector2f newPosition);
 	void setHealth(int newHealth);
-	void takeHit(int hundredths);
+	void takeHit(int hundredths, DamageKind kind = DamageKind::Standard);
+    void setDamageSink(DamageSink* sink) { feedback = sink; }
     bool carriesUpgrade() const { return carrier; }
     void setCarrier(bool value) { carrier = value; }
 

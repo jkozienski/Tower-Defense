@@ -38,6 +38,7 @@ add_library(TowerDefenseCore STATIC
     src/states/MainMenu.cpp
     src/states/OptionsState.cpp
     src/ui/GameplayUI.cpp
+    src/ui/FloatingDamageText.cpp
     src/ui/MenuUI.cpp
 )
 target_include_directories(TowerDefenseCore PUBLIC src)

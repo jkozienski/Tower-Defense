@@ -5,7 +5,6 @@ class UpgradeUI {
     TextureManager& assets;
     const sf::Font& font;
     static sf::FloatRect cardBox(std::size_t index, std::size_t count);
-    void panel(sf::RenderTarget& out, sf::FloatRect box, sf::Color border) const;
     void label(sf::RenderTarget& out, const std::string& value, float x, float y,
                unsigned pixels, sf::Color color = sf::Color::White) const;
 public:

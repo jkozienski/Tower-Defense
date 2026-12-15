@@ -1,4 +1,5 @@
 #include "entities/towers/Tower.h"
+#include <numbers>
 
 Tower::Tower( float shotSpeed, TextureManager* texturesIn, SoundManager* audio, WaveManager* waves,Player* owner, int towerDamage, int towerRange, int towerCost)
     : player(owner), waveManager(waves), textureManager(texturesIn), soundManager(audio),
@@ -14,16 +15,37 @@ bool Tower::apply(upgrades::Card card) {
     return true;
 }
 
-void Tower::setPosition(float x, float y)
-{
-    this->shape.setPosition(this->position.x = x, this->position.y = y);
-    this->sprite.setPosition(this->position.x = x, this->position.y = y);
+sf::FloatRect Tower::footprint() const {
+    // The rotated barrel may extend into a neighbouring tile.
+    const auto box = sprite.getLocalBounds();
+    return {position.x,position.y,box.width,box.height};
+}
 
+void Tower::setPosition(float x, float y) {
+    position = {x,y};
+    shape.setPosition(position);
+    const auto box = footprint();
+    // All three 48x48 textures face up, with the circular hub at (24,32).
+    sprite.setOrigin(box.width/2, box.height*2/3);
+    sprite.setPosition(position + sf::Vector2f(box.width/2,box.height/2));
     rangeCoverage.setOutlineThickness(-2.f);
     rangeCoverage.setOutlineColor({32, 110, 64, 210});
-    this->rangeCoverage.setPosition(x + this->sprite.getGlobalBounds().width / 2 - this->rangeCoverage.getRadius(),
-        y + this->sprite.getGlobalBounds().height / 2 - this->rangeCoverage.getRadius());
+    rangeCoverage.setOrigin(radius(),radius());
+    rangeCoverage.setPosition(sprite.getPosition());
+}
 
+void Tower::turnTowards(const Enemy& target, float dt) {
+    const auto delta = target.getPosition() - position;
+    if (dt <= 0 || delta == sf::Vector2f{}) return;
+    const float desired = std::atan2(delta.x,-delta.y)*180.f/std::numbers::pi_v<float>;
+    const float turn = std::remainder(desired - sprite.getRotation(),360.f);
+    const float step = balance::towerTurnDegreesPerSecond * dt;
+    if (std::abs(turn) <= step) sprite.setRotation(desired);
+    else sprite.rotate(std::copysign(step,turn));
+}
+
+sf::Vector2f Tower::muzzle() const {
+    return sprite.getTransform().transformPoint(sprite.getOrigin().x,0.f);
 }
 
 const Enemy* Tower::detectEnemies() const {
@@ -44,10 +66,11 @@ const Enemy* Tower::detectEnemies() const {
 void Tower::fire(const Enemy& target) {
     sf::Vector2f direction = target.getPosition() - this->getPosition();
     float length = std::sqrt(direction.x * direction.x + direction.y * direction.y);
-    direction /= length;
+    if (length > 0) direction /= length;
+    else direction = (muzzle()-sprite.getPosition())/sprite.getOrigin().y;
 
     projectile.emplace(textureManager->getTexture("Projectile1"),
-                       sf::Vector2f(position.x + 16.f, position.y), direction, projectileSpeed);
+                       sf::Vector2f(position.x + 16.f, position.y), direction, projectileSpeed, muzzle());
     cooldown = interval();
 }
 
@@ -71,7 +94,7 @@ sf::Vector2f& Tower::getPosition()
 }
 
 void Tower::handleMouseInteraction(const sf::Vector2f& cursor) {
-    showRange = sprite.getGlobalBounds().contains(cursor);
+    showRange = footprint().contains(cursor);
 }
 
 void Tower::checkCollisions() {
@@ -82,7 +105,8 @@ void Tower::checkCollisions() {
 
         projectile.reset();
         const bool crit = waveManager->critical(bonuses[upgrades::Critical]);
-        enemy->takeHit(hitHundredths() * (crit ? upgrades::criticalMultiplier : 1));
+        enemy->takeHit(hitHundredths() * (crit ? upgrades::criticalMultiplier : 1),
+                       crit ? DamageKind::Critical : DamageKind::Standard);
         if (enemy->getHealth() <= 0) {
             enemy->setAlive(false);
             if (soundManager) soundManager->getSound("TankExplosion").play();
@@ -97,8 +121,9 @@ void Tower::update(const float& dt)
 {
 
     cooldown -= dt;
-    if (!projectile && cooldown <= 0.000001f) {
-        if (const auto* target = detectEnemies()) fire(*target);
+    if (const auto* target = detectEnemies()) {
+        turnTowards(*target,dt);
+        if (!projectile && cooldown <= 0.000001f) fire(*target);
     }
     this->checkCollisions();
     this->updateProjectile(dt);
