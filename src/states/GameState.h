@@ -8,12 +8,6 @@
 #include "game/Map.h"
 #include "entities/towers/Tower.h"
 
-#include <atomic>
-#include <future>
-#include <thread>
-#include <mutex>
-#include <chrono>
-
 class GameState : public State
 {
 private:
@@ -24,32 +18,16 @@ private:
 	std::vector<std::unique_ptr<Tower>> towers;
 	std::unique_ptr<GameplayUI> gameplayUI;
 
-	std::thread workThread;
-	std::mutex workMtx;
-	std::atomic<bool> running;
-	bool gameOver = false;
-
 	sf::Clock gameClock;
-	sf::Time gameDuration;
-	std::future<void> asyncTimer;
+	int lastHealthCheckSecond = 0;
+
+	[[nodiscard]] bool checkForDefeat(int elapsedSeconds);
+	void drawGameStateBG();
 
 public:
 	GameState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager);
-	virtual ~GameState();
 
-	void checkPlayerHP();
-	void drawGameStateBG();
-
-	void startTimer();
-	void stopTimer();
-	void timerFunction();
-
-	sf::Time getElapsedTime() const;
-
-	std::pair<int, int> getGameDuration() const;
-
-	void updateKeybinds(const float& dt);
-	void update(const float& dt);
-	void render(sf::RenderTarget* target = nullptr);
-
+	void updateKeybinds(const float& dt) override;
+	void update(const float& dt) override;
+	void render(sf::RenderTarget* target = nullptr) override;
 };

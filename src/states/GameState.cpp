@@ -13,9 +13,7 @@ GameState::GameState(sf::RenderWindow* window, TextureManager* textureManager, S
 
 	this->gameplayUI = std::make_unique<GameplayUI>(this->window, this->textureManager,this->soundManager,waveManager.get(), player.get(), map.get());
 
-	this->running = true;
-	workThread = std::thread(&GameState::checkPlayerHP, this);
-	this->startTimer();
+	gameClock.restart();
 
 	this->soundManager->getSound("MainTheme").stop();
 
@@ -24,49 +22,11 @@ GameState::GameState(sf::RenderWindow* window, TextureManager* textureManager, S
 
 }
 
-GameState::~GameState() {
-
-	this->stopTimer();
-	if (this->workThread.joinable()) {
-		this->workThread.join();
-	}
-
-}
-
-void GameState::startTimer() {
-	this->asyncTimer = std::async(std::launch::async, &GameState::timerFunction, this);
-}
-
-void GameState::stopTimer() {
-	this->running = false;
-	if (this->asyncTimer.valid()) {
-		this->asyncTimer.get();
-	}
-}
-
-void GameState::timerFunction() {
-	while (this->running) {
-		std::this_thread::sleep_for(std::chrono::seconds(1));
-		this->gameDuration += sf::seconds(1);
-	}
-}
-
-std::pair<int, int> GameState::getGameDuration() const {
-	int minutes = this->gameDuration.asSeconds() / 60;
-	int seconds = static_cast<int>(this->gameDuration.asSeconds()) % 60;
-	return std::make_pair(minutes, seconds);
-}
-
-void GameState::checkPlayerHP()
-{
-	while (running) {
-		std::this_thread::sleep_for(std::chrono::seconds(1));
-
-		if (this->player->getHealth() <= 0) {
-			this->running = false;
-			this->gameOver = true;
-		}
-	}
+bool GameState::checkForDefeat(int elapsedSeconds) {
+	// Sample once per whole second. A slow frame needs only one current HP check.
+	if (elapsedSeconds <= lastHealthCheckSecond) return false;
+	lastHealthCheckSecond = elapsedSeconds;
+	return player->getHealth() <= 0;
 }
 
 void GameState::drawGameStateBG()
@@ -127,13 +87,13 @@ void GameState::update(const float& dt)
 	}
 	gameplayUI->update(towers);
 
-	if (gameOver) {
+	const auto elapsedSeconds = static_cast<int>(gameClock.getElapsedTime().asMicroseconds() / 1'000'000);
+	if (checkForDefeat(elapsedSeconds)) {
 		this->soundManager->getSound("GameplayTheme").stop();
 		this->soundManager->getSound("GameoverTheme").play();
 		this->soundManager->getSound("GameoverTheme").setLoop(1);
 
-		const auto [minutes, seconds] = getGameDuration();
-		next = {Screen::GameOver, player->getScore(), minutes, seconds};
+		next = {Screen::GameOver, player->getScore(), elapsedSeconds / 60, elapsedSeconds % 60};
 	} else if (next.screen == Screen::Menu) {
 		soundManager->getSound("GameplayTheme").stop();
 		soundManager->getSound("MainTheme").play();
