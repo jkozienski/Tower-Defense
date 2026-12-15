@@ -30,6 +30,33 @@ void WaveManager::generateWave() {
         enemies[i]->setCarrier(i == guaranteed || extra(rng));
 }
 
+// Secondary hits shock but never start a new chain. Spawn order breaks distance ties.
+void WaveManager::applyLightning(Enemy& target, CombatStats& source, int bounty,
+                                 double power, double duration) {
+    using namespace balance::elements;
+    if (!target.getAlive() || target.getFinished()) return;
+    target.applyStatus(Element::Lightning,source,bounty,power,duration);
+    std::array<Enemy*,chainJumps+1> visited{&target};
+    for (int jump = 0; jump < chainJumps; ++jump) {
+        Enemy* next = nullptr;
+        float best = chainRadius*chainRadius;
+        for (const auto& candidate : enemies) {
+            if (!candidate->getAlive() || candidate->getFinished() || !candidate->hasSpawned()
+                || std::find(visited.begin(),visited.end(),candidate.get()) != visited.end()) continue;
+            const auto delta = candidate->getPosition()-visited[jump]->getPosition();
+            const auto distance = delta.x*delta.x + delta.y*delta.y;
+            if (distance < best || (!next && distance == best)) {
+                best = distance;
+                next = candidate.get();
+            }
+        }
+        if (!next) break;
+        visited[jump+1] = next;
+        source.hit(*next,static_cast<int>(std::lround(chainDamage*100*power)),DamageKind::Lightning,*player,bounty);
+        next->applyStatus(Element::Lightning,source,bounty,power,duration);
+    }
+}
+
 bool WaveManager::critical(int chance) {
     return chance > 0 && std::uniform_int_distribution<int>(1,100)(rng) <= chance;
 }
@@ -78,6 +105,7 @@ void WaveManager::update(const float& dt) {
 }
 
 void WaveManager::render(sf::RenderTarget* target) {
+    effects.clear();
     for (const auto& enemy : enemies) {
         if (enemy->carriesUpgrade()) {
             sf::CircleShape halo(28.f,20);
@@ -88,5 +116,7 @@ void WaveManager::render(sf::RenderTarget* target) {
             target->draw(halo);
         }
         enemy->render(target);
+        enemy->appendEffects(effects);
     }
+    if (effects.getVertexCount()) target->draw(effects);
 }

@@ -5,9 +5,28 @@
 
 enum class Difficulty { Easy, Medium, Hard };
 
+enum class Element { None, Fire, Ice, Poison, Lightning };
+
 enum class TrapKind { Slow, Barricade, Spike, Poison, Mine, Freeze, Count };
 
 namespace balance {
+namespace elements {
+inline constexpr float burnSeconds = 4, poisonSeconds = 6, chillSeconds = 3;
+inline constexpr float freezeSeconds = 1.5f, thawImmunity = 2, bossControl = 0.35f;
+inline constexpr float chillSlow = 0.25f, shockSeconds = 3, shockBonus = 0.10f;
+inline constexpr int freezeStacks = 3, poisonStacks = 5;
+inline constexpr float period = 0.5f, chainRadius = 112;
+inline constexpr int chainJumps = 2;
+// Base HP per tick or secondary lightning hit.
+inline constexpr int fireDamage = 2, poisonDamage = 1, chainDamage = 3;
+}
+namespace reactions {
+inline constexpr double cooldown = 1, shatter = 1, thermal = .5, overload = .75;
+inline constexpr double physicalBonus = .25, conductSeconds = 4;
+inline constexpr double venomBonus = .25, venomExtension = 3;
+inline constexpr int toxicHp = 8, trapImpactHp = 4, chainTargets = 3;
+inline constexpr float radius = 112;
+}
 struct TrapSpec {
     const char* name;
     int price;
@@ -23,13 +42,13 @@ inline constexpr std::array<TrapSpec,static_cast<std::size_t>(TrapKind::Count)> 
     {"Slow Trap",40,0,0,0,0,0,1},
     {"Barricade",75,0,0,0,12,0,0},
     {"Spike Trap",60,1.15f,8,0,0,0,2},
-    {"Poison Trap",90,1.5f,2,3,0,0,2},
+    {"Poison Trap",90,1.5f,elements::poisonDamage,elements::poisonSeconds,0,0,2},
     {"Explosive Mine",50,0,28,0,0,112,1},
-    {"Freeze Trap",120,4.5f,0,1.25f,0,0,2}
+    {"Freeze Trap",120,4.5f,0,elements::freezeSeconds,0,0,2}
 }};
 constexpr const TrapSpec& trap(TrapKind k) { return traps[static_cast<std::size_t>(k)]; }
 inline constexpr float slowFactor = 0.55f;
-inline constexpr float poisonPeriod = 0.5f;
+inline constexpr float poisonPeriod = elements::period;
 inline constexpr float barricadeHitPeriod = 0.5f;
 inline constexpr float queueSpacing = 46.f;
 
@@ -82,7 +101,9 @@ inline Wave wave(Difficulty level, int number) {
 }
 
 namespace upgrades {
-enum Kind { Damage, Speed, Range, Critical, Bounty, Heal, Discount, Income, Capacity, Count };
+enum Kind { Damage, Speed, Range, Critical, Bounty,
+            FireInfusion, IceInfusion, PoisonInfusion, LightningInfusion,
+            ElementalDamage, ReactionDamage, EffectDuration, Heal, Discount, Income, Capacity, Count };
 struct Definition {
     const char* name;
     const char* icon;
@@ -100,6 +121,13 @@ inline constexpr std::array<Definition, Count> definitions{{
     {"Range",        "TurretLVL1",  {5,10,15},60},
     {"Crit chance",  "TurretLVL3",  {2,5,10}, 100},
     {"Kill coins",   "Coin",        {5,10,20},100},
+    {"Fire Infusion","Projectile1",{10,20,35},100},
+    {"Ice Infusion","Projectile1",{10,20,35},100},
+    {"Poison Infusion","Projectile1",{10,20,35},100},
+    {"Lightning Infusion","Projectile1",{10,20,35},100},
+    {"Elemental Damage","Projectile1",{5,10,20},300},
+    {"Reaction Damage","Projectile1",{5,15,30},300},
+    {"Effect Duration","Projectile1",{10,20,35},300},
     {"Restore HP",   "HPfull",      {1,2,3},  hpLimit},
     {"Build cost",   "Coin",        {3,5,10}, 40},
     {"Wave income",  "Coin",        {5,10,20},100},

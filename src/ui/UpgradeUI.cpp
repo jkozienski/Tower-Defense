@@ -1,6 +1,7 @@
 #include "ui/MenuUI.h"
 #include "ui/UpgradeUI.h"
 #include <iomanip>
+#include "ui/ElementArt.h"
 #include <sstream>
 
 namespace {
@@ -79,10 +80,17 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
             const float scale = 80.f/std::max(b.width,b.height);
             icon.setScale(scale,scale);
             icon.setPosition(x,280);
-            out.draw(icon);
-            label(out,def.name,x,358,24);
+            const bool infusion = card.kind >= FireInfusion && card.kind <= LightningInfusion;
+            if (infusion) {
+                Modifiers preview;
+                preview.add(card);
+                sf::VertexArray mesh(sf::Quads);
+                art::badge(mesh,{x,280},preview.element(),14);
+                out.draw(mesh);
+            } else out.draw(icon);
+            label(out,def.name,x,358,card.kind >= FireInfusion && card.kind < Heal ? 17 : 24);
             label(out,value(card),x,413,31,gold);
-            label(out,card.local() ? "Local" : "Global",x,470,19);
+            label(out,infusion ? "On hit / Local" : card.local() ? "Local" : "Global",x,470,19);
         }
         label(out,"Local: pick a tower     Global: applies now",648,568,19);
         label(out,"HP "+std::to_string(player.getHealth())+"/"+std::to_string(player.getMaxHP())+
@@ -231,16 +239,25 @@ void UpgradeUI::renderStats(sf::RenderTarget& out, const Tower& tower, std::size
     block(248,196);
     line("Combat Statistics",30,269,18,gold);
     const auto& stats = tower.stats();
-    auto counter = [&](const char* title, const std::string& stat, float x, float y, sf::Color color) {
-        line(title,x,y,15,{245,210,171});
-        line(stat,x,y+23,19,color,false,248);
+    auto cell = [&](const std::string& str, float x, float y, sf::Color color = sf::Color::White) {
+        line(str,x,y,15,color,false,250);
     };
-    counter("Kills",std::to_string(stats.kills),30,298,sf::Color::White);
-    counter("Total Damage",damageTotal(stats.damageHundredths),308,298,{255,150,95});
-    counter("Shots Fired",std::to_string(stats.shots),30,350,sf::Color::White);
-    counter("Critical Hits",std::to_string(stats.criticalHits),308,350,gold);
-    counter("Coins Earned",std::to_string(stats.coins),30,402,gold);
-    counter("Waves Survived",std::to_string(tower.wavesSurvived()),308,402,sf::Color::White);
+    const auto& m = tower.local();
+    const auto infusion = m.infusion();
+    cell(infusion == Count ? "No element" : std::string(definitions[infusion].name)+" "+
+         std::to_string(m.chance())+"%",30,297,art::tint(m.element()));
+    cell("Element DMG "+damageTotal(stats.elementalHundredths),308,297);
+    cell("Reactions "+std::to_string(stats.reactions),30,323);
+    cell("Reaction DMG "+damageTotal(stats.reactionHundredths),308,323);
+    cell("Kills "+std::to_string(stats.kills),30,349);
+    cell("Total Damage "+damageTotal(stats.damageHundredths),308,349,{255,150,95});
+    cell("Shots Fired "+std::to_string(stats.shots),30,375);
+    cell("Critical Hits "+std::to_string(stats.criticalHits),308,375,gold);
+    cell("Coins Earned "+std::to_string(stats.coins),30,401,gold);
+    cell("Waves Survived "+std::to_string(tower.wavesSurvived()),308,401);
+    line("Bonus DMG +"+std::to_string(m[ElementalDamage])+"%    Reaction +"+
+         std::to_string(m[ReactionDamage])+"%    Duration +"+std::to_string(m[EffectDuration])+"%",
+         30,426,14,colors[0],false,518);
     block(454,174);
     const auto& cards = tower.upgradesTaken();
     line("Upgrades ("+std::to_string(cards.size())+")",30,475,18,gold);
@@ -260,7 +277,7 @@ void UpgradeUI::renderStats(sf::RenderTarget& out, const Tower& tower, std::size
         stripe.setPosition(left+30,top+y-13);
         stripe.setFillColor(color);
         out.draw(stripe);
-        line(definitions[kind].name,44,y,16);
+        line(definitions[kind].name,44,y,16,sf::Color::White,false,230);
         line(tiers[item.card.rarity],286,y,14,color);
         line("+"+std::to_string(item.amount)+(kind == Critical ? " pp" : "%"),552,y,16,color,true);
     }

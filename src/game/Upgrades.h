@@ -15,7 +15,28 @@ class Modifiers {
     std::array<int,Count> totals{};
 public:
     int operator[](Kind kind) const { return totals[kind]; }
-    bool available(Kind kind) const { return totals[kind] < definitions[kind].cap; }
+    Kind infusion() const {
+        for (auto k : {FireInfusion,IceInfusion,PoisonInfusion,LightningInfusion})
+            if (totals[k]) return k;
+        return Count;
+    }
+    Element element() const {
+        switch (infusion()) {
+        case FireInfusion: return Element::Fire;
+        case IceInfusion: return Element::Ice;
+        case PoisonInfusion: return Element::Poison;
+        case LightningInfusion: return Element::Lightning;
+        default: return Element::None;
+        }
+    }
+    int chance() const { const auto k = infusion(); return k == Count ? 0 : totals[k]; }
+    bool available(Kind kind) const {
+        if (kind >= Count || totals[kind] >= definitions[kind].cap) return false;
+        if (kind < FireInfusion || kind >= Heal) return true;
+        const auto current = infusion();
+        if (kind <= LightningInfusion) return current == Count || current == kind;
+        return current != Count && !(kind == ElementalDamage && current == IceInfusion);
+    }
     void add(Card card) {
         auto& value = totals[card.kind];
         value = std::min(value + card.amount(), definitions[card.kind].cap);

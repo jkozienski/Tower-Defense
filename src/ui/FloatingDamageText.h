@@ -18,11 +18,13 @@ class FloatingDamageText final : public DamageSink {
     std::size_t cursor = 0;
     std::mt19937 random{std::random_device{}()};
     bool visible = true;
+    void emit(sf::Vector2f pos, std::string value, DamageKind kind, bool banner);
 public:
     explicit FloatingDamageText(const sf::Font& face) : font(face) {}
     void setEnabled(bool value);
     bool enabled() const { return visible; }
     void report(sf::Vector2f topCenter, int lostHundredths, DamageKind kind) override;
+    void reaction(sf::Vector2f pos, Reaction kind) override;
     void update(float dt);
     void render(sf::RenderTarget& target) const;
 };

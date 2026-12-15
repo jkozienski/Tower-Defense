@@ -687,6 +687,154 @@ struct GameTests {
             place(3,Freeze);
             CHECK(traps.at(3)->wavesLeft==2);
         }
+        {
+            auto& match = start();
+            auto& waves = *match.waveManager;
+            auto& owner = *match.player;
+            waves.startNewWave();
+            CombatStats fire, poison;
+            auto& victim = *waves.enemies.front();
+            victim.setHealth(100);
+            victim.applyStatus(Element::Fire,fire);
+            waves.update(0.25f); // no traps on this map
+            victim.applyStatus(Element::Fire,fire);
+            victim.advanceStatuses(0.25,owner);
+            CHECK(fire.elementalHundredths==200);
+            victim.advanceStatuses(3.75,owner);
+            CHECK(!victim.burning.remaining && fire.damageHundredths==1600);
+            for (int i=0;i<6;++i) victim.applyStatus(Element::Poison,poison);
+            CHECK(victim.poisonCount()==5);
+            victim.applyStatus(Element::Lightning,fire);
+            victim.advanceStatuses(6,owner);
+            CHECK(poison.elementalHundredths==6300 && victim.poisonCount()==0);
+            victim.applyStatus(Element::Ice,fire);
+            CHECK(victim.advanceStatuses(1,owner)==0.75);
+            victim.applyStatus(Element::Ice,fire);
+            victim.applyStatus(Element::Ice,fire);
+            CHECK(victim.advanceStatuses(2,owner)==0.5);
+            victim.freeze(1.5);
+            CHECK(!victim.frozen);
+            victim.advanceStatuses(2,owner);
+            victim.setBoss(true);
+            victim.freeze(1.5);
+            CHECK(victim.frozen>0 && victim.frozen<1);
+            CHECK(waves.enemies.size()>=4);
+            for (auto& unit : waves.enemies) {
+                unit->setPosition(victim.getPosition());
+                unit->travelled = 1;
+                unit->setHealth(100);
+            }
+            waves.applyLightning(victim,fire);
+            CHECK(fire.elementalHundredths==2200 && waves.enemies[1]->shocked
+                  && waves.enemies[2]->shocked && !waves.enemies[3]->shocked);
+            victim.setHealth(1);
+            victim.applyStatus(Element::Poison,poison,20);
+            victim.applyStatus(Element::Fire,fire);
+            victim.advanceStatuses(2,owner);
+            CHECK(fire.kills==1 && poison.kills==0 && fire.coins>0);
+        }
+        {
+            auto& match = start();
+            auto& waves = *match.waveManager;
+            auto& owner = *match.player;
+            waves.startNewWave();
+            CombatStats stats;
+            using enum Element;
+            auto checkPair = [&](Element a, Element b, Reaction expected, int bonus) {
+                auto& unit = *waves.enemies.front();
+                unit.advanceStatuses(12,owner);
+                unit.setHealth(200);
+                for (auto& other : waves.enemies) other->travelled = -1;
+                unit.travelled = 1;
+                const auto before = stats.reactionHundredths;
+                if (b == None) unit.freeze(1.5);
+                else unit.applyStatus(a,stats);
+                unit.applyStatus(b,stats);
+                CHECK(TrapField::react(unit,b,waves.enemies,stats,owner,400)==expected);
+                CHECK(TrapField::react(unit,b,waves.enemies,stats,owner,400)==Reaction::None);
+                if (expected==Reaction::Superconduct) stats.hit(unit,400,DamageKind::Standard,owner,0);
+                if (expected==Reaction::FrostVenom) unit.advanceStatuses(9,owner);
+                CHECK(stats.reactionHundredths-before==bonus);
+            };
+            checkPair(Ice,None,Reaction::Shatter,400);
+            checkPair(Fire,Element::Poison,Reaction::ToxicExplosion,800);
+            checkPair(Ice,Lightning,Reaction::Superconduct,100);
+            checkPair(Fire,Lightning,Reaction::Overload,300);
+            checkPair(Fire,Ice,Reaction::ThermalShock,200);
+            checkPair(Element::Poison,Lightning,Reaction::ToxicChain,0);
+            checkPair(Element::Poison,Ice,Reaction::FrostVenom,450);
+            CHECK(stats.reactions==7);
+            auto& target = *waves.enemies[0];
+            for (auto& other : waves.enemies) {
+                other->setPosition({360,240});
+                other->travelled = 1;
+                other->setHealth(200);
+            }
+            target.applyStatus(Lightning,stats);
+            target.applyStatus(Element::Poison,stats);
+            CHECK(TrapField::react(target,Element::Poison,waves.enemies,stats,owner,400)==Reaction::ToxicChain);
+            CHECK(std::count_if(waves.enemies.begin(),waves.enemies.end(),
+                  [](auto& unit){ return unit->poisonCount()==1; })==4);
+            target.applyStatus(Fire,stats);
+            CHECK(TrapField::react(target,Fire,waves.enemies,stats,owner,400)==Reaction::None);
+            target.advanceStatuses(1,owner);
+            waves.enemies[1]->setHealth(1);
+            waves.enemies[2]->setPosition({600,240});
+            waves.enemies[3]->travelled = -1;
+            const auto prior = stats.reactionHundredths;
+            CHECK(TrapField::react(target,Fire,waves.enemies,stats,owner,400,0,1.5)==Reaction::ToxicExplosion);
+            CHECK(!target.poisonCount() && !target.burning.remaining && stats.kills==1);
+            CHECK(stats.reactionHundredths-prior==100+1200*static_cast<int>(waves.enemies.size()-3));
+            CHECK(waves.enemies[2]->getHealth()==200 && waves.enemies[3]->getHealth()==200);
+        }
+        for (auto level : {Difficulty::Easy,Difficulty::Medium,Difficulty::Hard}) {
+            GameState run(&game.window,&game.textureManager,&game.soundManager);
+            run.level = level;
+            run.regenerate(MapGenerationConfig::preset(level,1234));
+            run.begin();
+            auto& waves = *run.waveManager;
+            waves.startNewWave();
+            auto& enemy = *waves.enemies.front();
+            enemy.setHealth(200);
+            auto tower = run.gameplayUI->createTower(0);
+            tower->setPosition(288,192);
+            for (int i=0;i<3;++i) CHECK(tower->apply({upgrades::FireInfusion,2}));
+            CHECK(!tower->apply({upgrades::IceInfusion,0}));
+            CHECK(tower->apply({upgrades::ElementalDamage,2}));
+            CHECK(tower->apply({upgrades::EffectDuration,1}));
+            CHECK(tower->apply({upgrades::ReactionDamage,2}));
+            auto shoot = [&] {
+                tower->fire(enemy);
+                enemy.setPosition(tower->projectile->getPosition());
+                tower->checkCollisions();
+            };
+            shoot();
+            CHECK(enemy.burning.remaining>4.79 && enemy.burning.remaining<4.81);
+            enemy.advanceStatuses(.5,*run.player);
+            CHECK(tower->stats().elementalHundredths==240);
+            enemy.freeze(1.5);
+            shoot();
+            CHECK(tower->stats().reactions==1 && tower->stats().reactionHundredths==195);
+            CHECK(!enemy.frozen && !enemy.burning.remaining);
+            if (std::getenv("TD_GUI_CAPTURE") && level==Difficulty::Easy) {
+                sf::RenderTexture target;
+                CHECK(target.create(1296,720));
+                target.clear({159,201,97});
+                sf::VertexArray mesh(sf::Quads);
+                int i = 0;
+                for (auto e : {Element::Fire,Element::Ice,Element::Poison,Element::Lightning}) {
+                    auto& unit = *waves.enemies[static_cast<std::size_t>(++i)];
+                    unit.setPosition({float(i*240),300});
+                    unit.applyStatus(e,tower->combat);
+                    if (e==Element::Ice) unit.freeze(1.5);
+                    unit.render(&target);
+                    unit.appendEffects(mesh);
+                }
+                target.draw(mesh);
+                target.display();
+                CHECK(target.getTexture().copyToImage().saveToFile("elements.png"));
+            }
+        }
         for (auto kind : {Spike,Poison,Freeze,Mine,Barricade}) {
             auto& gameState = start();
             auto& waves = *gameState.waveManager;
@@ -706,8 +854,8 @@ struct GameTests {
                 ticks(60);
                 CHECK(units[1]->getHealth()==100);
             } else if (kind==Poison) {
-                ticks(380);
-                CHECK(first.getHealth()==88 && first.poisonTicks==0);
+                ticks(740);
+                CHECK(first.getHealth()==88 && first.poisonCount()==0);
                 CHECK(traps.at(2)->combat.damageHundredths>=1200);
             } else if (kind==Mine) {
                 CHECK(!traps.at(2) && first.getHealth()==72 && units[1]->getHealth()==72);
@@ -768,10 +916,11 @@ struct GameTests {
                 CHECK(waves.traps.place(3,Freeze,waves.enemies));
                 CHECK(waves.traps.place(5,Barricade,waves.enemies));
                 waves.startNewWave();
-                for (int f=0;f<fps*3;++f) run.simulateFrame(1.0/fps);
+                // Allow the full 1.5 s freeze and travel to the barricade.
+                for (int f=0;f<fps*4;++f) run.simulateFrame(1.0/fps);
                 const auto& unit = *waves.enemies[0];
                 if (progress<0) progress=unit.travelled;
-                CHECK(std::abs(progress-unit.travelled)<0.001 && unit.poisonTicks>0);
+                CHECK(std::abs(progress-unit.travelled)<0.001 && unit.poisonCount()>0);
                 CHECK(waves.traps.at(5)->hp<balance::trap(Barricade).hp);
             }
         }
@@ -816,8 +965,8 @@ struct GameTests {
         shoot(b);
         auto after = renderPanel();
         bool changed = false;
-        for (unsigned y=360; y<390; ++y)
-            for (unsigned x=705; x<750; ++x)
+        for (unsigned y=389; y<413; ++y)
+            for (unsigned x=705; x<875; ++x)
                 changed |= before.getPixel(x,y) != after.getPixel(x,y);
         CHECK(changed && play.upgradeUI.inspecting());
         if (std::getenv("TD_GUI_CAPTURE")) CHECK(after.saveToFile("tower-combat.png"));
@@ -981,6 +1130,15 @@ struct GameTests {
     void upgradesTest() {
         hearts();
         using namespace upgrades;
+        Modifiers local;
+        CHECK(!local.available(EffectDuration) && !local.available(ReactionDamage));
+        for (int i=0;i<3;++i) {
+            CHECK(local.available(FireInfusion));
+            local.add({FireInfusion,2});
+        }
+        CHECK(local.element()==Element::Fire && local.chance()==100);
+        for (auto k : {FireInfusion,IceInfusion,PoisonInfusion,LightningInfusion}) CHECK(!local.available(k));
+        for (auto k : {Damage,Speed,Range,ElementalDamage,ReactionDamage,EffectDuration}) CHECK(local.available(k));
         std::mt19937 rng(23);
         std::array<int,3> rolls{};
         for (int i = 0; i < 10000; ++i) {
@@ -1072,9 +1230,11 @@ struct GameTests {
                 capture("upgrade-target");
                 click(800,450);
                 CHECK(w.choices() == before && w.secondsUntilWave() == 0);
-                auto& chosen = *play.towers[1];
+                auto& chosen = **std::find_if(play.towers.begin(),play.towers.end(),
+                    [&](auto& t) { return play.draft->eligible(*t); });
                 int old = chosen.local()[card.kind];
-                click(160,70);
+                const auto point = chosen.getPosition();
+                click(static_cast<int>(point.x)+12,static_cast<int>(point.y)+12);
                 CHECK(chosen.local()[card.kind] > old);
             }
             CHECK(w.choices() == before-1);
@@ -1228,6 +1388,12 @@ struct GameTests {
         auto* slots = labels.pool.data();
         for (int i=0; i<5000; ++i) labels.report({250,250},100,DamageKind::Standard);
         CHECK(labels.pool.size() == labels.limit && slots == labels.pool.data());
+        labels.setEnabled(false);
+        labels.reaction({400,300},Reaction::Overload);
+        CHECK(labels.cursor==0);
+        labels.setEnabled(true);
+        labels.reaction({400,300},Reaction::Overload);
+        CHECK(labels.pool[0].text.getString()=="OVERLOAD!");
         labels.setEnabled(false);
         labels.setEnabled(true);
         int x = 320;

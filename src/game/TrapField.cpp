@@ -55,21 +55,23 @@ void TrapField::trigger(std::size_t i, Enemy& unit, const Units& units, Player& 
         t.combat.hit(unit,spec.damage*100,DamageKind::Standard,player,0);
         break;
     case TrapKind::Poison:
-        // Refresh one effect without postponing its next tick.
-        if (!unit.poisonTicks) unit.poisonTimer = balance::poisonPeriod;
-        unit.poisonSource = i;
-        unit.poisonTicks = static_cast<int>(std::round(spec.duration/balance::poisonPeriod));
+        unit.applyStatus(Element::Poison,t.combat);
+        react(unit,Element::Poison,units,t.combat,player,balance::reactions::trapImpactHp*100);
         break;
     case TrapKind::Freeze:
-        unit.frozen = spec.duration;
+        if (unit.immune > 0) { --t.triggers; t.cooldown = 0; break; }
+        unit.freeze(spec.duration);
+        react(unit,Element::Ice,units,t.combat,player,balance::reactions::trapImpactHp*100);
         break;
     case TrapKind::Mine:
         for (const auto& victim : units) {
             if (victim->travelled < 0 || !victim->getAlive()) continue;
             const auto delta = victim->getPosition() + sf::Vector2f(map.getWidthTile(),map.getHeightTile())/2.f
                                - map.waypoints()[i];
-            if (delta.x*delta.x+delta.y*delta.y <= spec.radius*spec.radius)
-                t.combat.hit(*victim,spec.damage*100,DamageKind::Explosion,player,0);
+            if (delta.x*delta.x+delta.y*delta.y <= spec.radius*spec.radius) {
+                if (!t.combat.hit(*victim,spec.damage*100,DamageKind::Explosion,player,0))
+                    react(*victim,Element::None,units,t.combat,player,spec.damage*100);
+            }
         }
         remove(i);
         break;
@@ -79,7 +81,11 @@ void TrapField::trigger(std::size_t i, Enemy& unit, const Units& units, Player& 
 
 void TrapField::update(float dt, const Units& units, Player& player, DamageSink* feedback) {
     if (!active || dt <= 0) {
-        for (const auto& unit : units) unit->update(dt);
+        for (const auto& unit : units) {
+            if (dt <= 0 || !unit->getAlive()) continue;
+            const auto step = unit->advanceStatuses(dt,player);
+            if (unit->getAlive()) unit->update(static_cast<float>(step));
+        }
         return;
     }
     for (auto& slot : slots)
@@ -91,16 +97,6 @@ void TrapField::update(float dt, const Units& units, Player& player, DamageSink*
     for (const auto& ptr : units) {
         auto& unit = *ptr;
         if (!unit.getAlive()) continue;
-        if (unit.poisonTicks) {
-            unit.poisonTimer -= dt;
-            while (unit.poisonTicks && unit.poisonTimer <= 0.00001f) {
-                unit.poisonTimer += balance::poisonPeriod;
-                --unit.poisonTicks;
-                auto& source = *slots[unit.poisonSource];
-                if (source.combat.hit(unit,balance::trap(source.kind).damage*100,DamageKind::Poison,player,0)) break;
-            }
-            if (!unit.getAlive()) continue;
-        }
         const auto next = unit.nextPoint;
         const auto tile = unit.travelled < 0 ? 0 : next-1 +
             static_cast<std::size_t>(unit.travelled >= (distances[next-1]+distances[next])/2);
@@ -111,8 +107,8 @@ void TrapField::update(float dt, const Units& units, Player& player, DamageSink*
             if (!unit.getAlive()) continue;
         }
         const bool frozen = unit.frozen > 0;
-        unit.frozen = std::max(0.f,unit.frozen-dt);
-        if (frozen) step = 0;
+        step *= static_cast<float>(unit.advanceStatuses(dt,player)/dt);
+        if (!unit.getAlive()) continue;
         double stop = ahead-balance::queueSpacing;
         // When the leader has rounded a corner, keep the same physical gap
         // across the bend instead of compressing the two sprites diagonally.
@@ -146,4 +142,91 @@ void TrapField::update(float dt, const Units& units, Player& player, DamageSink*
         if (feedback) feedback->report(points[next]-sf::Vector2f(0,map.getHeightTile()/2),loss*100,DamageKind::Structure);
         if (!barrier.hp) remove(next);
     }
+}
+
+Reaction TrapField::react(Enemy& u, Element incoming, const Units& units, CombatStats& source,
+                          Player& owner, int impact, int bounty, double power, double duration) {
+    using namespace balance::reactions;
+    using enum Element;
+    if (!u.getAlive() || u.reactionLock > 0) return Reaction::None;
+    const bool fire = u.burning.remaining > 0, ice = u.frozen > 0 || u.chilled > 0;
+    const bool poison = u.poisonCount() > 0, lightning = u.shocked > 0;
+    auto pair = [incoming](Element a,Element b) { return incoming == a || incoming == b; };
+    Reaction result = Reaction::None;
+    if (incoming == None && u.frozen > 0) result = Reaction::Shatter;
+    else if (fire && poison && pair(Fire,Poison)) result = Reaction::ToxicExplosion;
+    else if (ice && lightning && pair(Ice,Lightning)) result = Reaction::Superconduct;
+    else if (fire && lightning && pair(Fire,Lightning)) result = Reaction::Overload;
+    else if (fire && ice && pair(Fire,Ice)) result = Reaction::ThermalShock;
+    else if (poison && lightning && pair(Poison,Lightning)) result = Reaction::ToxicChain;
+    else if (poison && ice && pair(Poison,Ice)) result = Reaction::FrostVenom;
+    if (result == Reaction::None) return result;
+
+    ++source.reactions;
+    u.reactionLock = cooldown;
+    if (u.feedback) u.feedback->reaction(u.getPosition()+sf::Vector2f(24,0),result);
+    auto thaw = [&] {
+        if (u.frozen > 0) u.immune = balance::elements::thawImmunity;
+        u.frozen = u.chilled = u.chillStacks = 0;
+    };
+    auto deal = [&](Enemy& victim,double damage) {
+        source.hit(victim,static_cast<int>(std::lround(damage*power)),DamageKind::Reaction,owner,bounty);
+    };
+    auto nearby = [&](const Enemy& other) {
+        const auto d = other.getPosition()-u.getPosition();
+        return other.getAlive() && other.hasSpawned() && !other.getFinished()
+            && d.x*d.x+d.y*d.y <= radius*radius;
+    };
+    switch (result) {
+    case Reaction::Shatter:
+        thaw();
+        deal(u,impact*shatter);
+        break;
+    case Reaction::ThermalShock:
+        thaw();
+        u.burning = {};
+        deal(u,impact*thermal);
+        break;
+    case Reaction::Superconduct:
+        thaw();
+        u.shocked = 0;
+        u.conductTime = conductSeconds*duration;
+        u.conduct = {&source,physicalBonus*power,bounty};
+        break;
+    case Reaction::Overload:
+    case Reaction::ToxicExplosion: {
+        u.burning = {};
+        if (result == Reaction::Overload) u.shocked = 0;
+        else u.poisons = {};
+        const double damage = result == Reaction::Overload ? impact*overload : toxicHp*100;
+        deal(u,damage);
+        for (auto& other : units)
+            if (other.get()!=&u && nearby(*other)) deal(*other,damage);
+        break;
+    }
+    case Reaction::ToxicChain: {
+        u.shocked = 0;
+        int left = chainTargets;
+        for (auto& other : units) {
+            if (other.get()==&u || !nearby(*other)) continue;
+            auto& dots = other->poisons;
+            auto slot = std::min_element(dots.begin(),dots.end(),
+                [](const auto& a,const auto& b) { return a.remaining < b.remaining; });
+            *slot = {&source,balance::elements::poisonSeconds*duration,balance::elements::period,
+                     static_cast<int>(std::lround(balance::elements::poisonDamage*100*power)),bounty,{},true};
+            if (!--left) break;
+        }
+        break;
+    }
+    case Reaction::FrostVenom:
+        thaw();
+        for (auto& dot : u.poisons) {
+            if (!dot.remaining || dot.venom.source) continue;
+            dot.venom = {&source,venomBonus*power,bounty};
+            dot.remaining += venomExtension;
+        }
+        break;
+    case Reaction::None: break;
+    }
+    return result;
 }

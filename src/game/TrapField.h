@@ -16,7 +16,7 @@ struct Trap {
 class TrapField {
     using Units = std::vector<std::unique_ptr<Enemy>>;
     const Map& map;
-    // Indexed by waypoint. Timed effects keep an index, never a pointer to a victim.
+    // Indexed by waypoint. Fixed storage keeps poison sources stable through the wave.
     std::vector<std::optional<Trap>> slots;
     std::size_t active = 0;
     void remove(std::size_t i);
@@ -28,6 +28,9 @@ public:
     std::size_t indexAt(sf::Vector2f pos) const;
     bool available(std::size_t i, TrapKind kind, const Units& units) const;
     bool place(std::size_t i, TrapKind kind, const Units& units);
+    // Called once after a successful primary application. None denotes a mine.
+    static Reaction react(Enemy& unit, Element incoming, const Units& units, CombatStats& source,
+                          Player& owner, int impact, int bounty = 0, double power = 1, double duration = 1);
     void finishWave();
     void update(float dt, const Units& units, Player& player, DamageSink* feedback);
 };

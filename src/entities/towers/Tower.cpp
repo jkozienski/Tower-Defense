@@ -1,5 +1,6 @@
 #include "entities/towers/Tower.h"
 #include <numbers>
+#include "ui/ElementArt.h"
 
 Tower::Tower( float shotSpeed, TextureManager* texturesIn, SoundManager* audio, WaveManager* waves,Player* owner, int towerDamage, int towerRange, int towerCost)
     : completedAtBuild(waves->completedWaves()), player(owner), waveManager(waves), textureManager(texturesIn), soundManager(audio),
@@ -111,6 +112,17 @@ void Tower::checkCollisions() {
         const bool killed = combat.hit(*enemy,hitHundredths() * (crit ? upgrades::criticalMultiplier : 1),
                                        crit ? DamageKind::Critical : DamageKind::Standard,
                                        *player,bonuses[upgrades::Bounty]);
+        if (!killed && waveManager->critical(bonuses.chance())) {
+            const auto power = bonuses.factor(upgrades::ElementalDamage);
+            const auto duration = bonuses.factor(upgrades::EffectDuration);
+            const auto bounty = bonuses[upgrades::Bounty];
+            if (bonuses.element() == Element::Lightning)
+                waveManager->applyLightning(*enemy,combat,bounty,power,duration);
+            else enemy->applyStatus(bonuses.element(),combat,bounty,power,duration);
+            TrapField::react(*enemy,bonuses.element(),waveManager->getEnemies(),combat,*player,
+                hitHundredths() * (crit ? upgrades::criticalMultiplier : 1),bounty,
+                bonuses.factor(upgrades::ReactionDamage),duration);
+        }
         if (killed && soundManager) soundManager->getSound("TankExplosion").play();
         break;
     }
@@ -138,6 +150,20 @@ void Tower::render(sf::RenderTarget* target)
 
     if (projectile) {
         projectile->render(target);
+    }
+    if (bonuses.element() != Element::None) {
+        sf::VertexArray mesh(sf::Quads);
+        const auto center = position+sf::Vector2f(39,39);
+        art::rect(mesh,center-sf::Vector2f(7,7),14,14,{34,23,36});
+        art::badge(mesh,center,bonuses.element(),2);
+        if (projectile) {
+            const auto point = projectile->visualCenter();
+            auto color = art::tint(bonuses.element());
+            color.a = 100;
+            art::rect(mesh,point-sf::Vector2f(10,10),20,20,color);
+            art::badge(mesh,point,bonuses.element(),3);
+        }
+        target->draw(mesh);
     }
 
 }

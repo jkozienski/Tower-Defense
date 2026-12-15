@@ -8,6 +8,7 @@
 class WaveManager {
     friend struct GameTests;
     std::vector<std::unique_ptr<Enemy>> enemies;
+    sf::VertexArray effects{sf::Quads};
     DamageSink* feedback;
     TextureManager* textureManager;
     Map* map;
@@ -39,6 +40,8 @@ public:
 
     int choices() const { return enemies.empty() && player->getHealth() > 0 ? pending : 0; }
     void resolveChoice();
+    void applyLightning(Enemy& target, CombatStats& source, int bounty = 0,
+                        double power = 1, double duration = 1);
     bool critical(int chance);
     void startNewWave();
     void update(const float& dt);
