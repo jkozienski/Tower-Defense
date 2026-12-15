@@ -1,20 +1,8 @@
 #include "entities/towers/Tower.h"
 
 Tower::Tower( float projectileSpeed, TextureManager* textureManager, SoundManager* soundManager, WaveManager* waveManager,Player* player, int towerDamage, int towerRange, int towerCost)
-    :  projectileSpeed(projectileSpeed), textureManager(textureManager), soundManager(soundManager), player(player), waveManager(waveManager), damage(towerDamage), range(towerRange), cost(towerCost) {
-    this->showRange = false;
-    this->projectileActive = false;
-    this->activeProjectile = nullptr;
-    this->projectileHit = false;
-
-}
-
-Tower::~Tower()
-{
-    for (auto& projectile : projectiles) {
-        delete projectile;
-    }
-}
+    : player(player), waveManager(waveManager), textureManager(textureManager), soundManager(soundManager),
+      damage(towerDamage), range(towerRange), cost(towerCost), projectileSpeed(projectileSpeed) {}
 
 void Tower::setPosition(float x, float y)
 {
@@ -40,37 +28,23 @@ const Enemy* Tower::detectEnemies() const {
 }
 
 void Tower::fire(const Enemy& target) {
-    if (!projectileActive && fireClock.getElapsedTime() >= fireInterval) {
+    if (!projectile && fireClock.getElapsedTime() >= fireInterval) {
         sf::Vector2f direction = target.getPosition() - this->getPosition();
         float length = sqrt(direction.x * direction.x + direction.y * direction.y);
         direction /= length;
 
-        this->activeProjectile = new Projectile(this->player, this->textureManager, sf::Vector2f(this->getPosition().x + 16.f, this->getPosition().y), direction, projectileSpeed);
-        this->projectiles.push_back(activeProjectile);
-        this->projectileActive = true;
-        this->projectileHit = false;
-        this->fireClock.restart();
+        projectile.emplace(textureManager->getTexture("Projectile1"),
+                           sf::Vector2f(position.x + 16.f, position.y), direction, projectileSpeed);
+        fireClock.restart();
     }
 }
 
-void Tower::updateProjectiles(const float& dt) {
-    for (auto& projectile : projectiles) {
-        projectile->update(dt);
-    }
-    for (auto it = projectiles.begin(); it != projectiles.end(); ) {
-        Projectile* projectile = *it;
-        bool remove = !projectile->isActive() || projectile->getPosition().x < 0 || projectile->getPosition().y < 0 ||
-            projectile->getPosition().x > 1920 || projectile->getPosition().y > 1080;
-        if (remove) {
-            delete projectile;
-            it = projectiles.erase(it);
-            if (projectile == activeProjectile) {
-                projectileActive = false;
-            }
-        }
-        else {
-            ++it;
-        }
+void Tower::updateProjectile(const float& dt) {
+    if (!projectile) return;
+    projectile->update(dt);
+    const auto pos = projectile->getPosition();
+    if (pos.x < 0 || pos.y < 0 || pos.x > 1920 || pos.y > 1080) {
+        projectile.reset();
     }
 }
 
@@ -96,24 +70,20 @@ void Tower::handleMouseInteraction(const sf::Vector2f& mousePos)
 }
 
 void Tower::checkCollisions() {
-    for (auto projectile : projectiles) {
-        for (const auto& enemy : waveManager->getEnemies()) {
-            if (projectile->getGlobalBounds().intersects(enemy->getGlobalBounds()) && !projectileHit) {
-                projectile->changeActive(false);
-                enemy->decreaseHealth(this->damage);
+    if (!projectile) return;
+    const auto bounds = projectile->getGlobalBounds();
+    for (const auto& enemy : waveManager->getEnemies()) {
+        if (!bounds.intersects(enemy->getGlobalBounds())) continue;
 
-                projectileHit = true;
-                if (enemy->getHealth() <= 0) {
-                    enemy->setAlive(false);
-                    this->soundManager->getSound("TankExplosion").play();
-
-                    this->player->increaseScore(enemy->getScore());
-
-                    this->player->increaseCoins(enemy->getCoins());
-                }
-                break; // A projectile can hit only one enemy.
-            }
+        projectile.reset();
+        enemy->decreaseHealth(damage);
+        if (enemy->getHealth() <= 0) {
+            enemy->setAlive(false);
+            soundManager->getSound("TankExplosion").play();
+            player->increaseScore(enemy->getScore());
+            player->increaseCoins(enemy->getCoins());
         }
+        break;
     }
 }
 
@@ -124,7 +94,7 @@ void Tower::update(const float& dt)
         fire(*target);
     }
     this->checkCollisions();
-    this->updateProjectiles(dt);
+    this->updateProjectile(dt);
 
 }
 
@@ -135,7 +105,7 @@ void Tower::render(sf::RenderTarget* target)
         target->draw(this->rangeCoverage);
     }
 
-    for (auto projectile : projectiles) {
+    if (projectile) {
         projectile->render(target);
     }
 

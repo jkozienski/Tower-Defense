@@ -4,7 +4,10 @@
 
 #include <string>
 
-#include "entities/Projectile.h"
+#include <array>
+#include <optional>
+#include <memory>
+#include <vector>
 #include "entities/Player.h"
 #include "game/Map.h"
 #include "resources/TextureManager.h"
@@ -31,8 +34,6 @@ private:
 
     std::vector<sf::Sprite> coinSprite;
     std::vector<sf::Sprite> healthSprites;
-    std::vector<sf::Sprite> turretSprites;
-    std::vector<sf::Sprite> pathSprite;
     sf::Sprite waveIconSprite;
 
     sf::RenderWindow* window;
@@ -43,16 +44,17 @@ private:
     bool mouseRightPressedLastFrame = false;
     bool mouseRightPressed = false;
 
-    bool isTurretSelected;
     WaveManager* waveManager;
     Player* player;
     Map* map;
     TextureManager* textureManager;
     SoundManager* soundManager;
-    std::vector<Tower*> menuTowers;
-    std::vector<Tower*> mapTowers;
-    Tower* selectedTower = nullptr;
-    Tower* selectedTowerTMP = nullptr;
+    std::array<sf::Sprite, 3> menuTowers;
+    std::optional<std::size_t> selection;
+    sf::Sprite preview;
+
+    std::unique_ptr<Tower> createTower(std::size_t index) const;
+    void cancelPurchase();
 
     bool isHoveringIcon=false;
 
@@ -62,26 +64,23 @@ private:
     void initTurretSprites();
     void initCoinSprite();
     void initWaveSprite();
-    bool isTowerSelected()const;
 
 public:
     GameplayUI(sf::RenderWindow* window,TextureManager* textureManager, SoundManager* soundManager,WaveManager* waveManager, Player* player, Map* map);
-    virtual ~GameplayUI();
 
     void updateMousePos();
     void updateMouseState();
     bool RightMouseClick();
-    Tower* getMenuTowers(int number)const;
     void updateCoinAmount();
     void updateHealth();
-    void buyTower();
+    void buyTower(std::vector<std::unique_ptr<Tower>>& towers);
     bool turretSelected() const;
-    void handleTowerSelection();
     void checkWaveButton();
-    std::vector<sf::Sprite>* getTurretSprite();
 
-    void update(const float& dt);
+    void pollInput();
+    [[nodiscard]] sf::Vector2f cursorPosition() const { return mousePos; }
+    void update(std::vector<std::unique_ptr<Tower>>& towers);
+    void renderOverlay(sf::RenderTarget* target);
     void render(sf::RenderTarget* target);
 
-    const TextureManager* getTxtMan();
 };

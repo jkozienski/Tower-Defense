@@ -31,10 +31,6 @@ GameState::~GameState() {
 		this->workThread.join();
 	}
 
-	for (auto tower : towers) {
-		delete tower;
-	}
-
 }
 
 void GameState::startTimer() {
@@ -121,7 +117,15 @@ void GameState::update(const float& dt)
 
 	}
 
-	this->gameplayUI->update(dt);
+	gameplayUI->pollInput();
+	// Existing towers act before placement so a purchase cannot toggle its range.
+	for (const auto& tower : towers) {
+		tower->update(dt);
+		if (gameplayUI->turretSelected()) {
+			tower->handleMouseInteraction(gameplayUI->cursorPosition());
+		}
+	}
+	gameplayUI->update(towers);
 
 	if (gameOver) {
 		this->soundManager->getSound("GameplayTheme").stop();
@@ -152,10 +156,9 @@ void GameState::render(sf::RenderTarget* target)
 
 	this->waveManager->render(this->window);
 
-	for (auto tower : towers) {
-		tower->render(this->window);
+	gameplayUI->render(target);
+	for (const auto& tower : towers) {
+		tower->render(target);
 	}
-
-	this->gameplayUI->render(target);
-
+	gameplayUI->renderOverlay(target);
 }

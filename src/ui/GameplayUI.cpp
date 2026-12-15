@@ -1,34 +1,20 @@
+#include <stdexcept>
 #include "ui/GameplayUI.h"
 
-GameplayUI::GameplayUI(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager,WaveManager* waveManager, Player* player, Map* map)
-    : window(window), textureManager(textureManager),soundManager(soundManager), waveManager(waveManager), player(player), map(map), isTurretSelected(false) {
-
-    this->initFont();
-    this->initTexts();
-    this->initHealthSprites();
-    this->initCoinSprite();
-    this->initWaveSprite();
-
-    TowerLow* towerLow = new TowerLow(5.0f,this->textureManager,this->soundManager,this->waveManager,this->player, 1, 0, 50);
-    TowerMid* towerMid = new TowerMid(5.0f, this->textureManager, this->soundManager, this->waveManager, this->player, 1, 0, 125);
-    TowerHigh* towerHigh = new TowerHigh(5.0f, this->textureManager, this->soundManager, this->waveManager, this->player, 1, 0, 225);
-
-    menuTowers.push_back(towerLow);
-    menuTowers.push_back(towerMid);
-    menuTowers.push_back(towerHigh);
-
-    this->initTurretSprites();
+namespace {
+constexpr std::array prices{50, 125, 225};
+constexpr std::array textures{"TurretLVL1", "TurretLVL2", "TurretLVL3"};
 }
 
-GameplayUI::~GameplayUI() {
-    delete selectedTowerTMP;
-
-    for (auto& tower : mapTowers) {
-        delete tower;
-    }
-    for (auto& tower : menuTowers) {
-        delete tower;
-    }
+GameplayUI::GameplayUI(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager,WaveManager* waveManager, Player* player, Map* map)
+    : window(window), waveManager(waveManager), player(player), map(map),
+      textureManager(textureManager), soundManager(soundManager) {
+    initFont();
+    initTexts();
+    initHealthSprites();
+    initCoinSprite();
+    initWaveSprite();
+    initTurretSprites();
 }
 
 void GameplayUI::updateMousePos()
@@ -52,33 +38,24 @@ bool GameplayUI::RightMouseClick()
     return mouseRightPressedLastFrame && !mouseRightPressed;
 }
 
-Tower* GameplayUI::getMenuTowers(int number) const
-{
-    return menuTowers[number];
-}
-
-void GameplayUI::updateCoinAmount()
-{
-    this->coinAmount.setString(std::to_string(this->player->getCoins()));
-
-    if (isTowerSelected()) {
-        return;
-    }
-
-    for (size_t i = 0; i < menuTowers.size(); ++i) {
-        auto& tower = this->menuTowers[i]->sprite;
-        if (tower.getGlobalBounds().contains(mousePos)) {
-            if (this->turretSelected()) {
-                int turretCost = std::stoi(this->turretCostText[i].getString().toAnsiString());
-                if (this->player->getCoins() >= turretCost) {
-                    this->selectedTower = this->menuTowers[i];
-                    this->isTurretSelected = true;
-                    this->player->decreaseCoins(turretCost);
-
-                }
-            }
+void GameplayUI::updateCoinAmount() {
+    coinAmount.setString(std::to_string(player->getCoins()));
+    if (selection || !turretSelected()) return;
+    for (std::size_t i = 0; i < menuTowers.size(); ++i) {
+        if (menuTowers[i].getGlobalBounds().contains(mousePos) && player->getCoins() >= prices[i]) {
+            selection = i;
+            player->decreaseCoins(prices[i]);
+            return;
         }
     }
+}
+
+void GameplayUI::cancelPurchase() {
+    if (!selection) return;
+    soundManager->getSound("Cancel").play();
+    player->increaseCoins(prices[*selection]);
+    selection.reset();
+    preview = {};
 }
 
 void GameplayUI::updateHealth()
@@ -103,61 +80,41 @@ void GameplayUI::updateHealth()
 
 }
 
-void GameplayUI::buyTower() {
-    if (isTurretSelected) {
-        if (turretSelected()) {
-
-            int gridX = mousePos.x / map->getWidthTile();
-            int gridY = mousePos.y / map->getHeightTile();
-
-            bool areaFree = true;
-            for (const auto& tower : mapTowers) {
-                if (tower->sprite.getGlobalBounds().intersects(sf::FloatRect(gridX * map->getWidthTile(), gridY * map->getHeightTile(), map->getWidthTile(), map->getHeightTile()))) {
-                    areaFree = false;
-                    break;
-                }
-            }
-            if (areaFree) {
-                if (selectedTower == this->menuTowers[0]) {
-                    selectedTowerTMP = new TowerLow(550.0f, this->textureManager, this->soundManager, this->waveManager, this->player, 3, 120, 50);
-                }
-                else if (selectedTower == this->menuTowers[1]) {
-                    selectedTowerTMP = new TowerMid(550.0f, this->textureManager, this->soundManager, this->waveManager, this->player, 4, 135, 125);
-                }
-                else if (selectedTower == this->menuTowers[2]) {
-                    selectedTowerTMP = new TowerHigh(550.0f, this->textureManager, this->soundManager, this->waveManager, this->player, 6, 180, 225);
-                }
-
-                this->selectedTowerTMP->setPosition(mousePos.x - selectedTowerTMP->sprite.getGlobalBounds().width / 2,
-                    mousePos.y - selectedTowerTMP->sprite.getGlobalBounds().height / 2);
-
-                if (this->map->canPlaceTower(gridX, gridY)) {
-                    selectedTowerTMP->setPosition(gridX * map->getWidthTile(), gridY * map->getHeightTile());
-                    this->selectedTowerTMP->isActive = true;
-                    mapTowers.push_back(selectedTowerTMP);
-                    selectedTowerTMP = nullptr;
-                    isTurretSelected = false;
-
-                    this->soundManager->getSound("TowerBuy").play();
-                }
-            }
-        }
+std::unique_ptr<Tower> GameplayUI::createTower(std::size_t index) const {
+    constexpr float speed = 550.f;
+    switch (index) {
+    case 0: return std::make_unique<TowerLow>(speed, textureManager, soundManager, waveManager, player, 3, 120, prices[0]);
+    case 1: return std::make_unique<TowerMid>(speed, textureManager, soundManager, waveManager, player, 4, 135, prices[1]);
+    case 2: return std::make_unique<TowerHigh>(speed, textureManager, soundManager, waveManager, player, 6, 180, prices[2]);
+    default: throw std::out_of_range("Unknown tower index");
     }
+}
+
+void GameplayUI::buyTower(std::vector<std::unique_ptr<Tower>>& towers) {
+    if (!selection || !turretSelected()) return;
+    const auto width = map->getWidthTile();
+    const auto height = map->getHeightTile();
+    const int x = static_cast<int>(mousePos.x / width);
+    const int y = static_cast<int>(mousePos.y / height);
+    const sf::FloatRect cell(x * width, y * height, width, height);
+    for (const auto& tower : towers) {
+        if (tower->sprite.getGlobalBounds().intersects(cell)) return;
+    }
+
+    preview.setTexture(textureManager->getTexture(textures[*selection]), true);
+    if (!map->canPlaceTower(x, y)) return;
+
+    auto tower = createTower(*selection);
+    tower->setPosition(cell.left, cell.top);
+    towers.push_back(std::move(tower));
+    selection.reset();
+    preview = {};
+    soundManager->getSound("TowerBuy").play();
 }
 
 bool GameplayUI::turretSelected() const
 {
     return mouseLeftPressedLastFrame && !mouseLeftPressed;
-}
-
-std::vector<sf::Sprite>* GameplayUI::getTurretSprite()
-{
-    return &this->turretSprites;
-}
-
-bool GameplayUI::isTowerSelected() const
-{
-    return this->isTurretSelected;
 }
 
 void GameplayUI::initFont() {
@@ -191,20 +148,12 @@ void GameplayUI::initTexts() {
     this->coinAmount.setFillColor(sf::Color::Yellow);
     this->coinAmount.setPosition(this->window->getSize().x * 0.55f, this->window->getSize().y * 0.835f);
 
-    sf::Text turretCost1("50", this->font, 20);
-    turretCost1.setFillColor(sf::Color::Yellow);
-    turretCost1.setPosition(this->window->getSize().x * 0.269f + 0 * 1.8f * this->map->getHeightTile(), (this->window->getSize().y * 0.9303f));
-    this->turretCostText.push_back(turretCost1);
-
-    sf::Text turretCost2("125", this->font, 20);
-    turretCost2.setFillColor(sf::Color::Yellow);
-    turretCost2.setPosition(this->window->getSize().x * 0.269f + 1 * 1.8f * this->map->getHeightTile(), (this->window->getSize().y * 0.9303f));
-    this->turretCostText.push_back(turretCost2);
-
-    sf::Text turretCost3("225", this->font, 20);
-    turretCost3.setFillColor(sf::Color::Yellow);
-    turretCost3.setPosition(this->window->getSize().x * 0.269f + 2 * 1.8f * this->map->getHeightTile(), (this->window->getSize().y * 0.9303f));
-    this->turretCostText.push_back(turretCost3);
+    for (std::size_t i = 0; i < prices.size(); ++i) {
+        auto& label = turretCostText.emplace_back(std::to_string(prices[i]), font, 20);
+        label.setFillColor(sf::Color::Yellow);
+        label.setPosition(window->getSize().x * 0.269f + i * 1.8f * map->getHeightTile(),
+                          window->getSize().y * 0.9303f);
+    }
 
     this->waveNumberText.setString("Wave: ");
     this->waveNumberText.setFont(this->font);
@@ -250,14 +199,12 @@ void GameplayUI::initTurretSprites()
 {
     float scale = 1.8f;
 
-    menuTowers[0]->sprite.setScale(scale, scale);
-    menuTowers[0]->sprite.setPosition(this->window->getSize().x * 0.25f + 0 * 0 * this->map->getHeightTile(), (this->window->getSize().y * 0.683f) + this->map->getHeightTile() * scale);
-
-    menuTowers[1]->sprite.setScale(scale, scale);
-    menuTowers[1]->sprite.setPosition(this->window->getSize().x * 0.25f + 1 * scale * this->map->getHeightTile(), (this->window->getSize().y * 0.683f) + this->map->getHeightTile() * scale);
-
-    menuTowers[2]->sprite.setScale(scale, scale);
-    menuTowers[2]->sprite.setPosition(this->window->getSize().x * 0.25f + 2 * scale * this->map->getHeightTile(), (this->window->getSize().y * 0.683f) + this->map->getHeightTile() * scale);
+    for (std::size_t i = 0; i < menuTowers.size(); ++i) {
+        menuTowers[i].setTexture(textureManager->getTexture(textures[i]));
+        menuTowers[i].setScale(scale, scale);
+        menuTowers[i].setPosition(window->getSize().x * 0.25f + i * scale * map->getHeightTile(),
+                                  window->getSize().y * 0.683f + map->getHeightTile() * scale);
+    }
 }
 
 void GameplayUI::initCoinSprite()
@@ -306,31 +253,21 @@ void GameplayUI::checkWaveButton() {
     }
 }
 
-void GameplayUI::update(const float& dt) {
+void GameplayUI::pollInput() {
     this->updateMousePos();
     this->updateMouseState();
     this->checkWaveButton();
 
-    // Update existing towers before placement so a purchase does not toggle range visibility.
-    for (auto& tower : mapTowers) {
-        tower->update(dt);
-        if (turretSelected()) {
-            tower->handleMouseInteraction(this->mousePos);
-        }
-    }
+}
 
+void GameplayUI::update(std::vector<std::unique_ptr<Tower>>& towers) {
     this->updateCoinAmount();
     this->updateHealth();
-    this->buyTower();
+    buyTower(towers);
     this->waveNumber.setString(std::to_string(this->waveManager->getWaveNumber()));
     this->playerScore.setString(std::to_string(this->player->getScore()));
 
-    if (this->isTurretSelected && this->RightMouseClick()) {
-        this->soundManager->getSound("Cancel").play();
-        this->isTurretSelected = false;
-        this->selectedTowerTMP = nullptr;
-        this->player->increaseCoins(this->selectedTower->getTowerCost());
-    }
+    if (RightMouseClick()) cancelPurchase();
 }
 
 void GameplayUI::render(sf::RenderTarget* target) {
@@ -356,34 +293,21 @@ void GameplayUI::render(sf::RenderTarget* target) {
     for (auto& health : this->healthSprites) {
         target->draw(health);
     }
-    for (auto& turret: this->turretSprites) {
-        target->draw(turret);
-    }
-
     for (auto& coin : this->coinSprite) {
         target->draw(coin);
     }
 
-    for (auto& tower : this->menuTowers) {
-        tower->render(this->window);
-    }
-    for (auto& tower : this->mapTowers) {
-        tower->render(this->window);
-    }
+    for (const auto& icon : menuTowers) target->draw(icon);
+}
 
+void GameplayUI::renderOverlay(sf::RenderTarget* target) {
     target->draw(this->waveIconSprite);
 
-    if (selectedTowerTMP != nullptr) {
-        selectedTowerTMP->sprite.setPosition(mousePos.x - selectedTowerTMP->sprite.getGlobalBounds().width / 2,
-            mousePos.y - selectedTowerTMP->sprite.getGlobalBounds().height / 2);
-        target->draw(selectedTowerTMP->sprite);
+    if (preview.getTexture()) {
+        const auto bounds = preview.getGlobalBounds();
+        preview.setPosition(mousePos.x - bounds.width / 2, mousePos.y - bounds.height / 2);
+        target->draw(preview);
     }
     target->draw(this->playerScore);
     target->draw(this->scoreText);
-
-  }
-
-const TextureManager* GameplayUI::getTxtMan()
-{
-    return this->textureManager;
 }

@@ -1,21 +1,8 @@
 #include "entities/Projectile.h"
 
-Projectile::Projectile(Player* player, TextureManager* textureManager, sf::Vector2f startPosition, sf::Vector2f direction, float speed)
-    : player(player), textureManager(textureManager), speed(speed), active(true), position(startPosition), direction(direction)
-{
-    this->sprite.setTexture(this->textureManager->getTexture("Projectile1"));
-
-    this->sprite.setPosition(startPosition);
-
-}
-
-bool Projectile::isActive() const {
-    return active;
-}
-
-void const Projectile::changeActive(bool state)
-{
-    this->active = state;
+Projectile::Projectile(const sf::Texture& texture, sf::Vector2f startPosition, sf::Vector2f direction, float speed)
+    : sprite(texture), speed(speed), position(startPosition), direction(direction) {
+    sprite.setPosition(position);
 }
 
 sf::FloatRect Projectile::getGlobalBounds() const
@@ -28,14 +15,10 @@ sf::Vector2f Projectile::getPosition() const {
 }
 
 void Projectile::update(const float& dt) {
-    if (active) {
-        position += direction * speed * dt;
-        sprite.setPosition(position);
-    }
+    position += direction * speed * dt;
+    sprite.setPosition(position);
 }
 
 void Projectile::render(sf::RenderTarget* target) {
-    if (active) {
-        target->draw(sprite);
-    }
+    target->draw(sprite);
 }

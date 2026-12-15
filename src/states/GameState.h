@@ -19,9 +19,9 @@ class GameState : public State
 private:
 	std::unique_ptr<MenuUI> returnButton;
 	std::unique_ptr<Map> map;
-	std::vector<Tower*> towers;
 	std::unique_ptr<Player> player;
 	std::unique_ptr<WaveManager> waveManager;
+	std::vector<std::unique_ptr<Tower>> towers;
 	std::unique_ptr<GameplayUI> gameplayUI;
 
 	std::thread workThread;

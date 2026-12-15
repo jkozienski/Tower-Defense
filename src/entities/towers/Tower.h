@@ -10,6 +10,7 @@
 #include <iostream>
 #include <string>
 #include <cmath>
+#include <optional>
 
 class Tower
 {
@@ -32,21 +33,15 @@ protected:
     int cost;
     bool showRange = false;
 
-    sf::Texture projectilePrototype;
-    std::vector<Projectile*> projectiles;
+    std::optional<Projectile> projectile;
     float projectileSpeed;
-
-    bool projectileActive;
-    Projectile* activeProjectile;
-    bool projectileHit;
 
 public:
 
     Tower( float projectileSpeed, TextureManager* textureManager, SoundManager* soundManager, WaveManager* waveManager,Player* player, int towerDamage, int towerRange, int towerCost);
-    virtual ~Tower();
+    virtual ~Tower() = default;
 
     sf::Sprite sprite;
-    bool isActive = false;
     virtual void displayInfo() const = 0;
     virtual void updateMousePos(sf::RenderWindow* window) = 0;
     void setPosition(float x, float y);
@@ -55,7 +50,7 @@ public:
     void handleMouseInteraction(const sf::Vector2f& mousePos);
 
     void checkCollisions();
-    void updateProjectiles(const float& dt);
+    void updateProjectile(const float& dt);
     sf::Clock fireClock;
     sf::Time fireInterval;
 
