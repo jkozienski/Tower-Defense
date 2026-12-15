@@ -47,14 +47,18 @@ struct GameTests {
         return play;
     }
 
-    void simulate() {
+    void simulate(bool maxed = false, bool extended = false) {
+        if (maxed) {
+            for (std::size_t i=0;i<meta::powers.size();++i)
+                game.progression.levels.values[i]=meta::powers[i].limit;
+        }
         for (int level = 0; level < 3; ++level) {
-            for (int strategy = 0; strategy < 5; ++strategy) {
+            for (int strategy = extended ? 3 : 0; strategy < (extended ? 6 : 5); ++strategy) {
                 int cleared = 0, first = 0, fifth = 0, tenth = 0, last = 0, final = 0;
-                constexpr int samples = 12;
+                const unsigned samples = extended ? 3u : 12u;
                 double exposure = 0;
                 for (unsigned seed = 0; seed < samples; ++seed) {
-                    GameState play(&game.window,&game.textureManager,&game.soundManager);
+                    GameState play(&game.window,&game.textureManager,&game.soundManager,game.progression);
                     play.level = static_cast<Difficulty>(level);
                     play.regenerate(MapGenerationConfig::preset(play.level,seed));
                     CHECK(!play.fromFile);
@@ -64,7 +68,7 @@ struct GameTests {
                     auto& ui = *play.gameplayUI;
                     w.rng.seed(1000+seed);
                     play.draft->rng.seed(2000+seed);
-                    for (int wave = 1; wave <= 20; ++wave) {
+                    for (int wave = 1; wave <= (extended ? 40 : 20); ++wave) {
                         ui.updateCoinAmount();
                         // Buy at the unoccupied cell covering the most path centers.
                         for (;;) {
@@ -84,7 +88,8 @@ struct GameTests {
                                     auto d = pt-pos-sf::Vector2f(24,24);
                                     hits += d.x*d.x+d.y*d.y <= tower->radius()*tower->radius();
                                 }
-                                if (hits > best) { best = hits; spot = pos; }
+                                // Strategy 5 takes the first legal cell with any coverage.
+                                if (hits > best && (strategy!=5 || best==0)) { best = hits; spot = pos; }
                             }
                             if (!best) break;
                             if (play.towers.empty()) {
@@ -338,6 +343,138 @@ struct GameTests {
             if (reference.empty()) reference = result;
             CHECK(result == reference);
         }
+    }
+
+    void progression() {
+        {
+            const auto directory = fs::temp_directory_path()/("td-profile-"+std::to_string(
+                std::chrono::steady_clock::now().time_since_epoch().count()));
+            CHECK(fs::create_directory(directory));
+            const auto file = directory/"progression.dat";
+            meta::Profile account(file);
+            {
+                meta::Run run(account,Difficulty::Medium);
+                CHECK(run.complete(10)==4);
+                CHECK(!account.buy(0) && !account.reset());
+            }
+            CHECK(meta::Profile(file).earned==4 && account.buy(0));
+            meta::Profile restored(file);
+            CHECK(restored.games==1 && restored.balance==3 && restored.levels.values[0]==1);
+            CHECK(restored.reset() && meta::Profile(file).balance==4);
+            CHECK(meta::Profile(file).spent==1 && meta::Profile(file).levels.invested()==0);
+            CHECK(restored.reset() && restored.balance==4);
+            CHECK(fs::create_directory(directory/"progression.dat.tmp"));
+            CHECK(!restored.buy(0) && restored.balance==4 && meta::Profile(file).balance==4);
+            fs::remove(directory/"progression.dat.tmp");
+            std::ofstream(file) << "TDCP 42 future";
+            meta::Profile future(file);
+            CHECK(!future.writable() && !future.save() && fs::file_size(file)==14);
+            std::ofstream(file) << "TDCP 1 -1";
+            meta::Profile corrupt(file);
+            CHECK(!corrupt.balance && corrupt.save() && fs::exists(directory/"progression.dat.corrupt"));
+            fs::remove(directory/"progression.dat.corrupt");
+            fs::remove(file);
+            fs::remove(directory);
+        }
+        {
+            meta::Profile maxed;
+            CHECK(!maxed.buy(0));
+            maxed.balance = maxed.earned = 1000;
+            for (std::size_t i=0;i<meta::powers.size();++i) {
+                for (int j=0;j<meta::powers[i].limit;++j) CHECK(maxed.buy(i));
+                CHECK(!maxed.buy(i));
+                if (!i) CHECK(maxed.balance==945);
+            }
+            GameState match(&game.window,&game.textureManager,&game.soundManager,maxed);
+            match.begin();
+            auto& p = *match.player;
+            CHECK(p.getHealth()==16 && p.getCoins()==600 && p.price(100)==90);
+            auto t = match.gameplayUI->createTower(0);
+            CHECK(t->hitHundredths()==360 && t->criticalPercent()==225);
+            CHECK(t->local().chance()==0 && t->local()[upgrades::EffectDuration]==0);
+            CHECK(t->apply({upgrades::FireInfusion,0}) && t->local().chance()==15);
+            CHECK(t->local()[upgrades::EffectDuration]==15 && t->local()[upgrades::ReactionDamage]==20);
+            CHECK(t->apply({upgrades::Damage,0}) && t->hitHundredths()==369);
+            CHECK(match.gameplayUI->prices.front()==45);
+            while (t->apply({upgrades::Critical,2})) {}
+            while (t->apply({upgrades::FireInfusion,2})) {}
+            while (t->apply({upgrades::Range,2})) {}
+            CHECK(t->local()[upgrades::Critical]==100 && t->local().chance()==100);
+            CHECK(t->local()[upgrades::Range]==60 && !t->apply({upgrades::IceInfusion,0}));
+            CHECK(t->local()[upgrades::Bounty]==20);
+            CHECK(p.globals()[upgrades::Income]==15 && p.globals()[upgrades::Discount]==10);
+            auto& w = *match.waveManager;
+            CHECK(w.traps.barrierHP()==15 && w.traps.strength()>1.14f);
+            p.decreaseHealth(5);
+            for (int i=0;i<10;++i) {
+                w.startNewWave();
+                for (auto& e : w.enemies) e->setAlive(false);
+                w.update(0);
+            }
+            CHECK(p.getHealth()==14 && p.getCoins()==830);
+            CHECK(!maxed.reset() && maxed.levels.invested()==maxed.spent);
+            CHECK(t->hitHundredths()==369);
+        }
+        for (auto difficulty : {Difficulty::Easy,Difficulty::Medium,Difficulty::Hard}) {
+            meta::Profile account;
+            meta::Run run(account,difficulty);
+            const int multiplier = difficulty==Difficulty::Easy ? 2 : difficulty==Difficulty::Medium ? 3 : 4;
+            int base = 0;
+            for (int wave=1;wave<=105;++wave) {
+                const auto before = run.crystals();
+                if (wave%5==0) base += wave/5;
+                const auto expected = static_cast<meta::Points>(base*multiplier/2);
+                CHECK(run.complete(wave)==expected-before);
+                CHECK(run.complete(wave)==0 && run.complete(wave-1)==0);
+                CHECK(run.crystals()==expected && account.balance==expected && account.earned==expected);
+                CHECK(account.highestWave()==wave && account.spent==0);
+            }
+            meta::Run next(account,difficulty);
+            CHECK(next.complete(5)==static_cast<meta::Points>(multiplier/2));
+            CHECK(account.games==2 && account.highestWave()==105);
+            CHECK(account.balance==run.crystals()+next.crystals());
+        }
+
+        game.applyTransition({Screen::Gameplay});
+        auto& play = dynamic_cast<GameState&>(*game.activeState);
+        const auto& account = game.progression;
+        CHECK(account.games==0);
+        play.level = Difficulty::Medium;
+        play.begin();
+        play.begin();
+        CHECK(account.games==1);
+        auto& waves = *play.waveManager;
+        const int initial = play.player->getCoins();
+        for (int wave=1;wave<=15;++wave) {
+            waves.startNewWave();
+            for (auto& unit : waves.enemies) unit->setAlive(false);
+            play.update(0.02f);
+            waves.update(0);
+            CHECK(waves.completedWaves()==wave);
+            if (wave==5 || wave==10 || wave==15) {
+                CHECK(play.rewardTime>0 && play.rewardAmount==static_cast<meta::Points>(wave==5 ? 1 : wave==10 ? 3 : 5));
+            }
+            CHECK(play.player->getCoins()==initial+wave*balance::profile(play.level).waveReward);
+            if (wave==5) CHECK(waves.crystalsEarned()==1);
+            if (wave==10) CHECK(waves.crystalsEarned()==4);
+        }
+        CHECK(waves.crystalsEarned()==9 && account.balance==9);
+        game.applyTransition({Screen::Menu});
+        CHECK(account.games==1 && account.best[1]==15 && account.highestWave()==15);
+        auto& retry = start();
+        auto& second = *retry.waveManager;
+        CHECK(second.crystalsEarned()==0 && account.games==2);
+        for (int i=1;i<=10;++i) {
+            second.startNewWave();
+            for (auto& unit : second.enemies) unit->setAlive(false);
+            if (i==10) retry.player->decreaseHealth(100);
+            second.update(0);
+        }
+        CHECK(second.completedWaves()==9 && second.crystalsEarned()==1);
+        game.applyTransition({Screen::GameOver,0,0,0,second.crystalsEarned()});
+        CHECK(dynamic_cast<GameOverState&>(*game.activeState).crystalsText.getString()=="Crystal Points earned  +1 CP");
+        CHECK(account.balance==10 && account.earned==10 && account.highestWave()==15);
+        CHECK(account.best[0]==0 && account.best[2]==0);
     }
 
     void waves() {
@@ -788,7 +925,7 @@ struct GameTests {
             CHECK(waves.enemies[2]->getHealth()==200 && waves.enemies[3]->getHealth()==200);
         }
         for (auto level : {Difficulty::Easy,Difficulty::Medium,Difficulty::Hard}) {
-            GameState run(&game.window,&game.textureManager,&game.soundManager);
+            GameState run(&game.window,&game.textureManager,&game.soundManager,game.progression);
             run.level = level;
             run.regenerate(MapGenerationConfig::preset(level,1234));
             run.begin();
@@ -906,7 +1043,7 @@ struct GameTests {
         for (auto level : {Difficulty::Easy,Difficulty::Medium,Difficulty::Hard}) {
             double progress = -1;
             for (int fps : {30,60,144,240}) {
-                GameState run(&game.window,&game.textureManager,&game.soundManager);
+                GameState run(&game.window,&game.textureManager,&game.soundManager,game.progression);
                 run.level = level;
                 run.regenerate(MapGenerationConfig::preset(level,1234));
                 run.begin();
@@ -1430,7 +1567,7 @@ struct GameTests {
         labels.report({0,0},300,DamageKind::Explosion);
         CHECK(labels.cursor == 0 && labels.pool[0].age >= labels.lifetime);
         {
-            GameState restored(&game.window,&game.textureManager,&game.soundManager,file);
+            GameState restored(&game.window,&game.textureManager,&game.soundManager,game.progression,file);
             CHECK(!restored.damageText.enabled());
         }
         fs::remove(file);
@@ -1501,9 +1638,40 @@ struct GameTests {
             CHECK(menu.transition().screen == expected);
         };
         choose(430,Screen::Gameplay);
-        choose(550,Screen::HighScores);
-        choose(610,Screen::Exit);
-        choose(490,Screen::Options);
+        choose(490,Screen::PowerUps);
+        game.applyTransition(game.activeState->transition());
+        auto clickPower = [&](int x,int y) {
+            sf::Event event{};
+            event.type = sf::Event::MouseButtonPressed;
+            const auto pixel = game.window.mapCoordsToPixel({float(x),float(y)});
+            event.mouseButton = {sf::Mouse::Left,pixel.x,pixel.y};
+            game.activeState->handleInput(event);
+        };
+        auto& profile = game.progression;
+        clickPower(1040,195);
+        CHECK(!profile.levels.invested());
+        profile.balance = profile.earned = 30;
+        clickPower(1040,195);
+        clickPower(1040,195);
+        clickPower(1040,290);
+        CHECK(profile.balance==26 && profile.levels.values[0]==2);
+        capture("power-ups");
+        clickPower(1050,110);
+        clickPower(1040,195);
+        CHECK(profile.balance==25 && profile.levels.bonus(meta::Power::Element)==3);
+        capture("power-elements");
+        clickPower(1020,650);
+        capture("power-confirm");
+        clickPower(520,408);
+        CHECK(profile.balance==25);
+        clickPower(1020,650);
+        clickPower(800,408);
+        CHECK(profile.balance==30 && profile.levels.invested()==0);
+        clickPower(198,650);
+        CHECK(game.activeState->transition().screen==Screen::Menu);
+        choose(610,Screen::HighScores);
+        choose(670,Screen::Exit);
+        choose(550,Screen::Options);
         game.applyTransition(game.activeState->transition());
         auto& options = dynamic_cast<OptionsState&>(*game.activeState);
         CHECK(options.controls[0].contains({525,151}));
@@ -1557,9 +1725,12 @@ int main(int argc, char** argv) try {
     GameTests tests;
     if (scenario == "display") tests.displayTest();
     else if (scenario == "simulate") tests.simulate();
+    else if (scenario == "simulate-max") tests.simulate(true);
+    else if (scenario == "simulate-long") tests.simulate(true,true);
     else if (scenario == "upgrades") tests.upgradesTest();
     else if (scenario == "gui") tests.gui();
     else if (scenario == "routes") tests.routes();
+    else if (scenario == "progression") tests.progression();
     else if (scenario == "waves") tests.waves();
     else if (scenario == "traps") tests.trapsTest();
     else if (scenario == "combat") tests.combat();

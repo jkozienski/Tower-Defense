@@ -11,7 +11,7 @@ private:
     sf::Text gameOverText;
     sf::Text namePromptText;
     sf::Text playerNameText;
-    sf::Text durationText;
+    sf::Text durationText, crystalsText;
 
     std::string playerName;
     int minutes;
@@ -19,7 +19,7 @@ private:
     bool isValidPlayerName(const std::string& name);
     void savePlayerScore(const std::string& name) const;
 public:
-    GameOverState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio, int finalScore, int elapsedMinutes, int elapsedSeconds);
+    GameOverState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio, int finalScore, int elapsedMinutes, int elapsedSeconds, std::uint64_t crystals = 0);
     virtual ~GameOverState();
 
     void updateKeybinds(const float& dt) override;

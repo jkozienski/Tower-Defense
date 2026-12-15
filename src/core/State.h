@@ -1,6 +1,7 @@
 #pragma once
 
 #include <iostream>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <map>
@@ -15,13 +16,14 @@
 #include <SFML/System.hpp>
 #include <SFML/Audio.hpp>
 
-enum class Screen { Stay, Menu, Gameplay, Options, HighScores, GameOver, Exit };
+enum class Screen { Stay, Menu, Gameplay, PowerUps, Options, HighScores, GameOver, Exit };
 
 struct Transition {
     Screen screen = Screen::Stay;
     int score = 0;
     int minutes = 0;
     int seconds = 0;
+    std::uint64_t crystals = 0;
 };
 
 class State

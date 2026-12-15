@@ -16,13 +16,19 @@ struct Trap {
 class TrapField {
     using Units = std::vector<std::unique_ptr<Enemy>>;
     const Map& map;
+    meta::Levels levels;
     // Indexed by waypoint. Fixed storage keeps poison sources stable through the wave.
     std::vector<std::optional<Trap>> slots;
     std::size_t active = 0;
     void remove(std::size_t i);
     void trigger(std::size_t i, Enemy& unit, const Units& units, Player& player);
 public:
-    explicit TrapField(const Map& level) : map(level), slots(level.waypoints().size()) {}
+    explicit TrapField(const Map& level, const meta::Levels& upgrades = {}) : map(level), levels(upgrades), slots(level.waypoints().size()) {}
+    int barrierHP() const {
+        return (balance::trap(TrapKind::Barricade).hp*(100+levels.bonus(meta::Power::Barrier))+50)/100;
+    }
+    float strength() const { return 1.f + float(levels.bonus(meta::Power::Traps))/100.f; }
+    float slow() const { return (1-balance::slowFactor)*strength(); }
     const auto& at(std::size_t i) const { return slots.at(i); }
     sf::FloatRect cell(std::size_t i) const;
     std::size_t indexAt(sf::Vector2f pos) const;

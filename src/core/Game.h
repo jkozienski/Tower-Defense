@@ -5,6 +5,7 @@
 
 #include "core/State.h"
 #include "core/Display.h"
+#include "game/Progression.h"
 
 class Game
 {
@@ -22,6 +23,7 @@ private:
 	sf::Clock dtClock;
 	float dt = 0.f;
 
+	meta::Profile progression;
 	std::unique_ptr<State> activeState;
 
 

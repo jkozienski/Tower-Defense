@@ -29,15 +29,15 @@ void center(sf::RenderTarget& out, const sf::Font& font, const std::string& str,
     text.setPosition(std::round(x-b.left-b.width/2),std::round(y-b.top-b.height/2));
     out.draw(text);
 }
-std::string description(std::size_t id) {
+std::string description(std::size_t id, const TrapField& field) {
     const auto& s = balance::traps[id];
     switch (static_cast<TrapKind>(id)) {
-    case TrapKind::Slow: return "Slows on tile by "+std::to_string(std::lround(100*(1-balance::slowFactor)))+"%";
-    case TrapKind::Barricade: return "Blocks the lane   "+std::to_string(s.hp)+" HP";
-    case TrapKind::Spike: return "Pierces one target   "+std::to_string(s.damage)+" DMG";
-    case TrapKind::Poison: return std::to_string(s.damage)+" DMG every "+decimal(balance::poisonPeriod)+"s for "+decimal(s.duration)+"s";
-    case TrapKind::Mine: return "Once   "+std::to_string(s.damage)+" DMG in "+std::to_string(static_cast<int>(s.radius))+" px";
-    case TrapKind::Freeze: return "Stops one target for "+decimal(s.duration)+"s";
+    case TrapKind::Slow: return "Slows on tile by "+std::to_string(std::lround(100*field.slow()))+"%";
+    case TrapKind::Barricade: return "Blocks the lane   "+std::to_string(field.barrierHP())+" HP";
+    case TrapKind::Spike: return "Pierces one target   "+decimal(float(s.damage)*field.strength())+" DMG";
+    case TrapKind::Poison: return decimal(float(s.damage)*field.strength())+" DMG every "+decimal(balance::poisonPeriod)+"s for "+decimal(s.duration)+"s";
+    case TrapKind::Mine: return "Once   "+decimal(float(s.damage)*field.strength())+" DMG in "+std::to_string(static_cast<int>(s.radius))+" px";
+    case TrapKind::Freeze: return "Stops one target for "+decimal(s.duration*field.strength())+"s";
     default: return "";
     }
 }
@@ -129,7 +129,7 @@ void GameplayUI::drawTraps(sf::RenderTarget& out) const {
         out.draw(sprite);
         if (t.hp) {
             box(out,{area.left,area.top-6,48,6},{42,20,20});
-            box(out,{area.left+1,area.top-5,46.f*static_cast<float>(t.hp)/static_cast<float>(balance::trap(t.kind).hp),4},{255,169,50});
+            box(out,{area.left+1,area.top-5,46.f*static_cast<float>(t.hp)/static_cast<float>(field.barrierHP()),4},{255,169,50});
         }
     }
 }
@@ -163,15 +163,15 @@ void GameplayUI::drawInfo(sf::RenderTarget& out) const {
         if (trapTab) {
             const auto& s = balance::traps[i];
             title = s.name;
-            effect = description(i);
+            effect = description(i,waveManager->traps);
             detail = s.cooldown>0 ? "Cooldown "+decimal(s.cooldown)+"s" :
                      s.hp ? "No entry, exit or occupied tile" : "Road only";
             if (s.waves) detail += "   " + std::to_string(s.waves) + (s.waves==1 ? " wave" : " waves");
         } else {
             const auto& s = balance::towers[i];
             title = std::string(names[i])+" Tower";
-            effect = "DMG "+std::to_string(s.damage)+"   Range "+std::to_string(s.radius)+" px   "+
-                     decimal(1000.f/static_cast<float>(s.delayMs))+"/s";
+            effect = "DMG "+decimal(float(s.damage)*player->globals().factor(upgrades::Damage))+"   Range "+decimal(float(s.radius)*player->globals().factor(upgrades::Range))+" px   "+
+                     decimal(1000.f*player->globals().factor(upgrades::Speed)/static_cast<float>(s.delayMs))+"/s";
             detail = "Fires at one enemy in range";
         }
         center(out,font,title+"   "+std::to_string(itemPrice(i))+" coins",482,400,20,gold,508);
@@ -190,10 +190,10 @@ void GameplayUI::drawInfo(sf::RenderTarget& out) const {
     };
     center(out,font,s.name,x,area.top+44,24,gold,410);
     center(out,font,"X",x+235,area.top+34,19,gold,40);
-    row(description(static_cast<std::size_t>(t.kind)),87);
+    row(description(static_cast<std::size_t>(t.kind),waveManager->traps),87);
     if (s.hp) {
-        row("HP "+std::to_string(t.hp)+" / "+std::to_string(s.hp),137);
-        row("Damage absorbed   "+std::to_string(s.hp-t.hp),184);
+        row("HP "+std::to_string(t.hp)+" / "+std::to_string(waveManager->traps.barrierHP()),137);
+        row("Damage absorbed   "+std::to_string(waveManager->traps.barrierHP()-t.hp),184);
         row("Hits blocked   "+std::to_string(t.triggers),230);
         row("Next hit in "+decimal(t.cooldown)+"s",277);
     } else {

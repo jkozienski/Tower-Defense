@@ -400,5 +400,7 @@ FodyWeavers.xsd
 *.sln.iml
 /build/
 /display.cfg
+/progression.dat
+/progression.dat.*
 /damage-numbers.cfg
 /CMakeUserPresets.json

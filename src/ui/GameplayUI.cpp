@@ -12,6 +12,7 @@ GameplayUI::GameplayUI(sf::RenderWindow* renderWindow, TextureManager* texturesI
     : font(texturesIn->getFont()), window(renderWindow), waveManager(waves), player(owner), map(levelMap),
       textureManager(texturesIn), soundManager(audio) {
     initTexts();
+    updateCoinAmount();
     countdown.setFont(font);
     countdown.setCharacterSize(19);
     countdown.setOutlineThickness(2.f);
@@ -240,7 +241,7 @@ void GameplayUI::buyTower(std::vector<std::unique_ptr<Tower>>& towers, float dt)
             player->decreaseCoins(paid);
             preview.setTexture(trapTab ? trapIcons[i] : textureManager->getTexture(textures[i]),true);
             preview.setOrigin(24,trapTab ? 24.f : 32.f);
-            const float radius = trapTab ? balance::traps[i].radius : static_cast<float>(balance::towers[i].radius);
+            const float radius = trapTab ? balance::traps[i].radius : static_cast<float>(balance::towers[i].radius)*player->globals().factor(upgrades::Range);
             previewRange.setRadius(radius);
             previewRange.setOrigin(radius,radius);
             previewRange.setPointCount(64);

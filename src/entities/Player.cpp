@@ -2,8 +2,10 @@
 
 using namespace upgrades;
 
-Player::Player(int hp, int points, int money)
-    : currentHP(std::clamp(hp,1,hpLimit)), maxHP(currentHP), startingHP(currentHP), score(points), coins(money) {}
+Player::Player(int hp, int points, int money, const meta::Levels& levels)
+    : currentHP(std::clamp(hp+levels.bonus(meta::Power::Health),1,hpLimit)), maxHP(currentHP), startingHP(currentHP), score(points), coins(money+levels.bonus(meta::Power::Gold)) {
+    bonuses.permanent = levels;
+}
 
 bool Player::canApply(Kind kind) const {
     if (kind == Heal) return currentHP < maxHP;

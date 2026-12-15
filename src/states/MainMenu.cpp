@@ -4,12 +4,13 @@ MainMenu::MainMenu(sf::RenderWindow* renderWindow, TextureManager* texturesIn, S
 {
     prepareBackground("MainMenuBG");
     const auto add = [&](const char* key, const char* label, float top) {
-        button[key] = std::make_unique<MenuUI>(font, sf::FloatRect(795,top,450,58),label);
+        button[key] = std::make_unique<MenuUI>(font, sf::FloatRect(795,top-12,450,58),label);
     };
     add("Start_Game","Start Game",400);
-    add("Options","Options",460);
-    add("High_Scores","High Scores",520);
-    add("Quit","Quit",580);
+    add("Power_Ups","Power Ups",460);
+    add("Options","Options",520);
+    add("High_Scores","High Scores",580);
+    add("Quit","Quit",640);
 }
 
 MainMenu::~MainMenu() = default;
@@ -30,7 +31,11 @@ void MainMenu::updateButtons()
 		this->soundManager->getMusic("MainTheme").stop();
 		next = {Screen::Gameplay};
 	}
-	else if (this->button["Options"]->isPressed()) {
+	else if (button["Power_Ups"]->isPressed()) {
+        soundManager->getSound("ButtonClick").play();
+        next = {Screen::PowerUps};
+    }
+    else if (this->button["Options"]->isPressed()) {
 		this->soundManager->getSound("ButtonClick").play();
 
 		next = {Screen::Options};

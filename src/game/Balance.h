@@ -10,6 +10,12 @@ enum class Element { None, Fire, Ice, Poison, Lightning };
 enum class TrapKind { Slow, Barricade, Spike, Poison, Mine, Freeze, Count };
 
 namespace balance {
+namespace crystals {
+inline constexpr int interval = 5;
+// Exact half-point units for Easy, Medium and Hard.
+inline constexpr std::array multipliers{2u,3u,4u};
+inline constexpr unsigned denominator = 2;
+}
 namespace elements {
 inline constexpr float burnSeconds = 4, poisonSeconds = 6, chillSeconds = 3;
 inline constexpr float freezeSeconds = 1.5f, thawImmunity = 2, bossControl = 0.35f;

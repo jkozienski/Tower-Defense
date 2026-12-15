@@ -1,12 +1,17 @@
 #include <fstream>
 #include "states/GameOverState.h"
 
-GameOverState::GameOverState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio, int finalScore, int elapsedMinutes, int elapsedSeconds)
+GameOverState::GameOverState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio, int finalScore, int elapsedMinutes, int elapsedSeconds, std::uint64_t crystals)
     : State(renderWindow, texturesIn, audio) {
     const sf::Vector2f viewport(window->getView().getSize());
 
     prepareBackground("GameOver");
     score = finalScore;
+    crystalsText = sf::Text("Crystal Points earned  +"+std::to_string(crystals)+" CP",font,24);
+    crystalsText.setFillColor({124,238,255});
+    crystalsText.setOutlineThickness(3);
+    crystalsText.setOutlineColor({42,23,20});
+    crystalsText.setPosition((viewport.x-crystalsText.getLocalBounds().width)/2,185);
 
     gameOverText.setFont(font);
     gameOverText.setString("Game Over!");
@@ -95,6 +100,7 @@ void GameOverState::render(sf::RenderTarget* target) {
     }
     target->draw(this->background);
     target->draw(gameOverText);
+    target->draw(crystalsText);
     target->draw(namePromptText);
     target->draw(playerNameText);
     quitButton->render(target);

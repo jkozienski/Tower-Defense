@@ -69,6 +69,9 @@ public:
     const auto& upgradesTaken() const { return applied; }
     const auto& local() const { return bonuses; }
     bool apply(upgrades::Card card);
+    int criticalPercent() const {
+        return 100*upgrades::criticalMultiplier + bonuses.permanent.bonus(meta::Power::CriticalDamage);
+    }
     int hitHundredths() const { return damage * (100 + bonuses[upgrades::Damage]); }
     float radius() const { return static_cast<float>(range)*bonuses.factor(upgrades::Range); }
     float interval() const { return fireInterval.asSeconds()/bonuses.factor(upgrades::Speed); }

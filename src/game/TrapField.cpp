@@ -25,7 +25,7 @@ bool TrapField::available(std::size_t i, TrapKind kind, const Units& units) cons
 bool TrapField::place(std::size_t i, TrapKind kind, const Units& units) {
     if (!available(i,kind,units)) return false;
     const auto& spec = balance::trap(kind);
-    slots[i] = Trap{kind,spec.hp,spec.waves};
+    slots[i] = Trap{kind,kind==TrapKind::Barricade ? barrierHP() : spec.hp,spec.waves};
     ++active;
     return true;
 }
@@ -47,21 +47,23 @@ void TrapField::trigger(std::size_t i, Enemy& unit, const Units& units, Player& 
     auto& t = *slots[i];
     if (unit.lastTrigger == i || t.cooldown > 0) return;
     const auto& spec = balance::trap(t.kind);
+    const int damage = spec.damage*(100+levels.bonus(meta::Power::Traps));
+    const int bounty = levels.bonus(meta::Power::Kill);
     unit.lastTrigger = i;
     ++t.triggers;
     t.cooldown = spec.cooldown;
     switch (t.kind) {
     case TrapKind::Spike:
-        t.combat.hit(unit,spec.damage*100,DamageKind::Standard,player,0);
+        t.combat.hit(unit,damage,DamageKind::Standard,player,bounty);
         break;
     case TrapKind::Poison:
-        unit.applyStatus(Element::Poison,t.combat);
-        react(unit,Element::Poison,units,t.combat,player,balance::reactions::trapImpactHp*100);
+        unit.applyStatus(Element::Poison,t.combat,bounty,strength());
+        react(unit,Element::Poison,units,t.combat,player,balance::reactions::trapImpactHp*100,bounty);
         break;
     case TrapKind::Freeze:
         if (unit.immune > 0) { --t.triggers; t.cooldown = 0; break; }
-        unit.freeze(spec.duration);
-        react(unit,Element::Ice,units,t.combat,player,balance::reactions::trapImpactHp*100);
+        unit.freeze(spec.duration*strength());
+        react(unit,Element::Ice,units,t.combat,player,balance::reactions::trapImpactHp*100,bounty);
         break;
     case TrapKind::Mine:
         for (const auto& victim : units) {
@@ -69,8 +71,8 @@ void TrapField::trigger(std::size_t i, Enemy& unit, const Units& units, Player& 
             const auto delta = victim->getPosition() + sf::Vector2f(map.getWidthTile(),map.getHeightTile())/2.f
                                - map.waypoints()[i];
             if (delta.x*delta.x+delta.y*delta.y <= spec.radius*spec.radius) {
-                if (!t.combat.hit(*victim,spec.damage*100,DamageKind::Explosion,player,0))
-                    react(*victim,Element::None,units,t.combat,player,spec.damage*100);
+                if (!t.combat.hit(*victim,damage,DamageKind::Explosion,player,bounty))
+                    react(*victim,Element::None,units,t.combat,player,damage,bounty);
             }
         }
         remove(i);
@@ -102,7 +104,7 @@ void TrapField::update(float dt, const Units& units, Player& player, DamageSink*
             static_cast<std::size_t>(unit.travelled >= (distances[next-1]+distances[next])/2);
         float step = dt;
         if (slots[tile]) {
-            if (slots[tile]->kind == TrapKind::Slow) step *= balance::slowFactor;
+            if (slots[tile]->kind == TrapKind::Slow) step *= 1-slow();
             trigger(tile,unit,units,player);
             if (!unit.getAlive()) continue;
         }

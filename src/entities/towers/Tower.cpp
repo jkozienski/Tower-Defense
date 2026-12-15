@@ -4,13 +4,17 @@
 
 Tower::Tower( float shotSpeed, TextureManager* texturesIn, SoundManager* audio, WaveManager* waves,Player* owner, int towerDamage, int towerRange, int towerCost)
     : completedAtBuild(waves->completedWaves()), player(owner), waveManager(waves), textureManager(texturesIn), soundManager(audio),
-      damage(towerDamage), range(towerRange), cost(towerCost), projectileSpeed(shotSpeed) {}
+      damage(towerDamage), range(towerRange), cost(towerCost), projectileSpeed(shotSpeed) {
+    bonuses.permanent = owner->globals().permanent;
+}
 
 bool Tower::apply(upgrades::Card card) {
     if (!card.local() || !bonuses.available(card.kind)) return false;
     const int old = bonuses[card.kind];
     bonuses.add(card);
-    applied.push_back({card,bonuses[card.kind]-old});
+    // The first infusion also activates mastery. Only record the card contribution.
+    const int change = std::min(card.amount(),bonuses[card.kind]-old);
+    applied.push_back({card,change});
     if (card.kind == upgrades::Range) {
         rangeCoverage.setRadius(radius());
         setPosition(position.x,position.y);
@@ -31,6 +35,7 @@ void Tower::setPosition(float x, float y) {
     // All three 48x48 textures face up, with the circular hub at (24,32).
     sprite.setOrigin(box.width/2, box.height*2/3);
     sprite.setPosition(position + sf::Vector2f(box.width/2,box.height/2));
+    rangeCoverage.setRadius(radius());
     rangeCoverage.setOutlineThickness(-2.f);
     rangeCoverage.setOutlineColor({32, 110, 64, 210});
     rangeCoverage.setOrigin(radius(),radius());
@@ -109,7 +114,8 @@ void Tower::checkCollisions() {
 
         projectile.reset();
         const bool crit = waveManager->critical(bonuses[upgrades::Critical]);
-        const bool killed = combat.hit(*enemy,hitHundredths() * (crit ? upgrades::criticalMultiplier : 1),
+        const int impact = crit ? (hitHundredths()*criticalPercent()+50)/100 : hitHundredths();
+        const bool killed = combat.hit(*enemy,impact,
                                        crit ? DamageKind::Critical : DamageKind::Standard,
                                        *player,bonuses[upgrades::Bounty]);
         if (!killed && waveManager->critical(bonuses.chance())) {
@@ -120,7 +126,7 @@ void Tower::checkCollisions() {
                 waveManager->applyLightning(*enemy,combat,bounty,power,duration);
             else enemy->applyStatus(bonuses.element(),combat,bounty,power,duration);
             TrapField::react(*enemy,bonuses.element(),waveManager->getEnemies(),combat,*player,
-                hitHundredths() * (crit ? upgrades::criticalMultiplier : 1),bounty,
+                impact,bounty,
                 bonuses.factor(upgrades::ReactionDamage),duration);
         }
         if (killed && soundManager) soundManager->getSound("TankExplosion").play();

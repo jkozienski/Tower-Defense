@@ -7,7 +7,7 @@ class Player {
     int coinHundredths = 0;
     upgrades::Modifiers bonuses;
 public:
-    Player(int initialHealth, int initialScore, int initialCoins);
+    Player(int initialHealth, int initialScore, int initialCoins, const meta::Levels& levels = {});
     int getStartingHP() const { return startingHP; }
     int getHealth() const { return currentHP; }
     int getMaxHP() const { return maxHP; }

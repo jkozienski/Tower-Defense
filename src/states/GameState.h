@@ -15,6 +15,7 @@ class GameState : public State
 {
     friend struct GameTests;
 private:
+    meta::Profile& progression;
     FloatingDamageText damageText{font};
     Difficulty level = Difficulty::Medium;
     std::uint32_t seed = 0;
@@ -48,6 +49,8 @@ private:
     std::unique_ptr<UpgradeDraft> draft;
     bool showGlobals = false;
     bool waitForMouseUp = false;
+    float rewardTime = 0;
+    meta::Points rewardAmount = 0;
     double accumulated = 0;
     void simulateFrame(double seconds);
     sf::Clock gameClock;
@@ -57,7 +60,7 @@ private:
 
 public:
 	GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio,
-              std::filesystem::path settings = "damage-numbers.cfg");
+              meta::Profile& profile, std::filesystem::path settings = "damage-numbers.cfg");
 
 	void handleInput(sf::Event& event) override;
     void updateKeybinds(const float& dt) override;

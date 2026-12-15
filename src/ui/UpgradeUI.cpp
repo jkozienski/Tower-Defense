@@ -233,7 +233,7 @@ void UpgradeUI::renderStats(sf::RenderTarget& out, const Tower& tower, std::size
     };
     attribute("Damage",121,number(damage));
     attribute("Attack speed",147,number(rate)+"/s");
-    attribute("DPS",171,number(damage*rate*(1.f+static_cast<float>(chance*(criticalMultiplier-1))/100.f)));
+    attribute("DPS",171,number(damage*rate*(1.f+static_cast<float>(chance*(tower.criticalPercent()-100))/10000.f)));
     attribute("Range",195,number(tower.radius())+" px");
     attribute("Critical chance",219,std::to_string(chance)+"%");
     block(248,196);

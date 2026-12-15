@@ -6,8 +6,8 @@
 #include <random>
 #include <cmath>
 
-WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, DamageSink* sink)
-    : feedback(sink), textureManager(texturesIn), map(levelMap), player(owner), level(difficulty), traps(*levelMap) {}
+WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, meta::Profile& account, DamageSink* sink)
+    : feedback(sink), textureManager(texturesIn), map(levelMap), player(owner), level(difficulty), run(account,difficulty), traps(*levelMap,owner->globals().permanent) {}
 
 void WaveManager::generateWave() {
     const auto wave = balance::wave(level,currentWaveNumber);
@@ -97,8 +97,10 @@ void WaveManager::update(const float& dt) {
         return !enemy->getAlive() || enemy->getFinished();
     });
     if (enemies.empty() && player->getHealth() > 0) {
-        ++completed;
+        run.complete(currentWaveNumber);
         traps.finishWave();
+        if (currentWaveNumber % meta::regenPeriod == 0)
+            player->increaseHealth(player->globals().permanent.bonus(meta::Power::Regen));
         player->reward(balance::profile(level).waveReward,player->globals()[upgrades::Income]);
         if (!pending) intermission = breakDuration;
     }

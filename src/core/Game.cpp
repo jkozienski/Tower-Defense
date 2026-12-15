@@ -1,5 +1,6 @@
 #include "core/Game.h"
 #include "states/MainMenu.h"
+#include "states/PowerUpsState.h"
 #include "states/GameState.h"
 #include "states/GameOverState.h"
 #include "states/OptionsState.h"
@@ -13,7 +14,10 @@ void Game::applyTransition(Transition transition) {
         activeState = std::make_unique<MainMenu>(&window, &textureManager, &soundManager);
         break;
     case Screen::Gameplay:
-        activeState = std::make_unique<GameState>(&window, &textureManager, &soundManager);
+        activeState = std::make_unique<GameState>(&window, &textureManager, &soundManager, progression);
+        break;
+    case Screen::PowerUps:
+        activeState = std::make_unique<PowerUpsState>(&window,&textureManager,&soundManager,progression);
         break;
     case Screen::Options:
         activeState = std::make_unique<OptionsState>(&window, &textureManager, &soundManager,display);
@@ -23,7 +27,7 @@ void Game::applyTransition(Transition transition) {
         break;
     case Screen::GameOver:
         activeState = std::make_unique<GameOverState>(&window, &textureManager, &soundManager,
-            transition.score, transition.minutes, transition.seconds);
+            transition.score, transition.minutes, transition.seconds, transition.crystals);
         break;
     case Screen::Exit:
         window.close();
@@ -70,7 +74,8 @@ void Game::initSounds()
     soundManager.loadSound("Cancel", "assets/sounds/retro-video-game-sfx-ouch.wav");
     soundManager.loadSound("NextWave", "assets/sounds/buttonpress.wav");
 }
-Game::Game(std::filesystem::path file) : display(window,std::move(file)) {
+Game::Game(std::filesystem::path file) : display(window,file),
+    progression(file.empty() ? std::filesystem::path{} : file.parent_path()/"progression.dat") {
     this->initSounds();
     display.open();
 

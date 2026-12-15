@@ -10,7 +10,8 @@ const char* levels[] = {"Easy","Medium","Hard"};
 }
 
 GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio,
-                     std::filesystem::path settings) : State(renderWindow, texturesIn, audio),
+                     meta::Profile& account, std::filesystem::path settings)
+    : State(renderWindow, texturesIn, audio), progression(account),
       difficulty(font,{20,572,508,68},"",32),
       reroll(font,{548,572,390,68},"Reroll Map",36),
       startButton(font,{965,572,300,68},"Start",44,sf::Color::Yellow),
@@ -129,7 +130,13 @@ void GameState::update(const float& dt)
     damageText.update(dt);
     upgradeUI.updateHover(mousePos);
     const int previousWave = waveManager->getWaveNumber();
+    const auto previousCP = waveManager->crystalsEarned();
+    rewardTime -= dt;
     simulateFrame(dt);
+    if (waveManager->crystalsEarned()>previousCP) {
+        rewardAmount = waveManager->crystalsEarned()-previousCP;
+        rewardTime = 4;
+    }
     if (waveManager->getWaveNumber() != previousWave) soundManager->getSound("NextWave").play();
 
     if (waitForMouseUp && !sf::Mouse::isButtonPressed(sf::Mouse::Left)) waitForMouseUp = false;
@@ -145,7 +152,7 @@ void GameState::update(const float& dt)
 		this->soundManager->getMusic("GameoverTheme").play();
 		this->soundManager->getMusic("GameoverTheme").setLoop(1);
 
-		next = {Screen::GameOver, player->getScore(), elapsedSeconds / 60, elapsedSeconds % 60};
+		next = {Screen::GameOver, player->getScore(), elapsedSeconds / 60, elapsedSeconds % 60, waveManager->crystalsEarned()};
 	}
 
 }
@@ -183,6 +190,14 @@ void GameState::render(sf::RenderTarget* target)
     if (!gameplayUI->placing() && !gameplayUI->showingTrap()) upgradeUI.render(*target,mousePos,*draft,towers,*player,waveManager->choices(),showGlobals);
     if (!draft->active()) gameplayUI->drawInfo(*target);
     menu.render(target);
+    if (rewardTime>0 || progression.failed()) {
+        const auto text = progression.failed() ? "Progress not saved" :
+            "+"+std::to_string(rewardAmount)+" CP";
+        MenuUI notice(font,{420,4,456,40},text,24,progression.failed() ?
+                      sf::Color(255,154,117) : sf::Color(117,238,255));
+        drawWoodPanel(*target,textureManager->getTexture("GameStateBG"),{420,4,456,40},{71,42,30});
+        notice.render(target);
+    }
     if (paused) renderPause(*target);
 }
 
@@ -215,8 +230,8 @@ void GameState::regenerate(const MapGenerationConfig& config, const std::string&
 void GameState::begin() {
     if (!preview || !map) return;
     const auto& profile = balance::profile(level);
-    player = std::make_unique<Player>(profile.hp,0,profile.money);
-    waveManager = std::make_unique<WaveManager>(map.get(),player.get(),textureManager,level,&damageText);
+    player = std::make_unique<Player>(profile.hp,0,profile.money,progression.levels);
+    waveManager = std::make_unique<WaveManager>(map.get(),player.get(),textureManager,level,progression,&damageText);
     gameplayUI = std::make_unique<GameplayUI>(window,textureManager,soundManager,waveManager.get(),player.get(),map.get());
     draft = std::make_unique<UpgradeDraft>(*player,*waveManager,towers);
     preview = false;
@@ -263,6 +278,8 @@ void GameState::renderPause(sf::RenderTarget& target) const {
         row.setPosition(350,226+76.f*static_cast<float>(i));
         target.draw(row);
     }
+    MenuUI earned(font,{374,197,548,25},"Run  +"+std::to_string(waveManager->crystalsEarned())+" CP",16,{119,236,255});
+    earned.render(&target);
     for (auto* control : {&title,&resume,&numbers,&quieter,&volume,&louder,&leave})
         control->render(&target);
 }

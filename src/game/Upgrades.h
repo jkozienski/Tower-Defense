@@ -1,6 +1,7 @@
 #pragma once
 #include "game/Balance.h"
 #include <array>
+#include "game/PowerUps.h"
 #include <random>
 #include <vector>
 
@@ -14,7 +15,29 @@ struct Card {
 class Modifiers {
     std::array<int,Count> totals{};
 public:
-    int operator[](Kind kind) const { return totals[kind]; }
+    meta::Levels permanent;
+    int operator[](Kind kind) const {
+        using P = meta::Power;
+        int extra = 0;
+        switch (kind) {
+        case Damage: extra = permanent.bonus(P::Damage); break;
+        case Speed: extra = permanent.bonus(P::Speed); break;
+        case Range: extra = permanent.bonus(P::Range); break;
+        case Critical: extra = permanent.bonus(P::Critical); break;
+        case Bounty: extra = permanent.bonus(P::Kill); break;
+        case Discount: extra = permanent.bonus(P::Discount); break;
+        case Income: extra = permanent.bonus(P::Wave); break;
+        case ElementalDamage:
+            if (infusion()!=Count && infusion()!=IceInfusion) extra = permanent.bonus(P::Element);
+            break;
+        case ReactionDamage: if (infusion()!=Count) extra = permanent.bonus(P::Reaction); break;
+        case EffectDuration: if (infusion()!=Count) extra = permanent.bonus(P::Duration); break;
+        default:
+            if (kind>=FireInfusion && kind<=LightningInfusion && totals[kind])
+                extra = permanent.bonus(P::Infusion);
+        }
+        return std::min(definitions[kind].cap,totals[kind]+extra);
+    }
     Kind infusion() const {
         for (auto k : {FireInfusion,IceInfusion,PoisonInfusion,LightningInfusion})
             if (totals[k]) return k;
@@ -29,9 +52,9 @@ public:
         default: return Element::None;
         }
     }
-    int chance() const { const auto k = infusion(); return k == Count ? 0 : totals[k]; }
+    int chance() const { const auto k = infusion(); return k == Count ? 0 : (*this)[k]; }
     bool available(Kind kind) const {
-        if (kind >= Count || totals[kind] >= definitions[kind].cap) return false;
+        if (kind >= Count || (*this)[kind] >= definitions[kind].cap) return false;
         if (kind < FireInfusion || kind >= Heal) return true;
         const auto current = infusion();
         if (kind <= LightningInfusion) return current == Count || current == kind;
@@ -41,7 +64,7 @@ public:
         auto& value = totals[card.kind];
         value = std::min(value + card.amount(), definitions[card.kind].cap);
     }
-    float factor(Kind kind) const { return 1.f + static_cast<float>(totals[kind])/100.f; }
+    float factor(Kind kind) const { return 1.f + static_cast<float>((*this)[kind])/100.f; }
 };
 
 // Sample effects without replacement. Rarity is a separate draw per card.

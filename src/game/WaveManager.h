@@ -2,6 +2,7 @@
 #include "entities/enemies/Enemy.h"
 
 #include "game/TrapField.h"
+#include "game/Progression.h"
 #include <memory>
 #include <vector>
 
@@ -17,7 +18,7 @@ class WaveManager {
     Difficulty level;
     int pending = 0;
     int currentWaveNumber = 0;
-    int completed = 0;
+    meta::Run run;
     static constexpr double breakDuration = balance::breakSeconds;
     double intermission = 0;
 
@@ -25,14 +26,15 @@ class WaveManager {
 
 public:
     TrapField traps;
-    WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, DamageSink* sink = nullptr);
+    WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, meta::Profile& account, DamageSink* sink = nullptr);
 
     [[nodiscard]] bool getWaveExists() const { return !enemies.empty(); }
     [[nodiscard]] float remainingFraction() const {
         return static_cast<float>(intermission / breakDuration);
     }
     [[nodiscard]] int secondsUntilWave() const;
-    [[nodiscard]] int completedWaves() const { return completed; }
+    [[nodiscard]] int completedWaves() const { return run.completedWaves(); }
+    [[nodiscard]] meta::Points crystalsEarned() const { return run.crystals(); }
     [[nodiscard]] int getWaveNumber() const { return currentWaveNumber; }
 
     // Enemy references are valid only until the next wave update.
