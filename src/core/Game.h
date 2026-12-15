@@ -3,8 +3,7 @@
 #include <SFML/Window.hpp>
 #include <SFML/System.hpp>
 
-#include "states/GameState.h"
-#include "states/MainMenu.h"
+#include "core/State.h"
 
 class Game
 {
@@ -19,16 +18,15 @@ private:
 	sf::Clock dtClock;
 	float dt;
 
-	std::stack<State*> states;
+	std::unique_ptr<State> activeState;
 
 	void initWindow();
-	void initStates();
+	void applyTransition(Transition transition);
 	void initTextures();
 	void initSounds();
 
 public:
 	Game();
-	~Game();
 
 	void updateDt();
 	void updateSFMLEvents();

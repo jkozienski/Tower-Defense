@@ -1,6 +1,6 @@
 #include "states/GameState.h"
 
-GameState::GameState(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager) : State(window, states,textureManager,soundManager) {
+GameState::GameState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager) : State(window, textureManager, soundManager) {
 
 	this->returnButton = std::make_unique<MenuUI>(sf::Vector2f(1, 1), sf::Vector2f(5.f, -2.f),
 		sf::Color::Red, "X");
@@ -95,12 +95,6 @@ void GameState::drawGameStateBG()
 
 }
 
-void GameState::endState()
-{
-	this->quit = true;
-	this->menuReturn = true;
-}
-
 void GameState::updateKeybinds(const float& dt)
 {
 	this->checkForQuit();
@@ -115,11 +109,8 @@ void GameState::update(const float& dt)
 	returnButton->update(this->mousePos);
 	if (returnButton->isPressed()) {
 		this->soundManager->getSound("ButtonClick").play();
-		this->soundManager->getSound("GameplayTheme").stop();
-		this->soundManager->getSound("MainTheme").play();
-		this->soundManager->getSound("MainTheme").setLoop(1);
 
-		this->endState();
+		next = {Screen::Menu};
 	}
 
 	this->map->update(dt);
@@ -137,8 +128,12 @@ void GameState::update(const float& dt)
 		this->soundManager->getSound("GameoverTheme").play();
 		this->soundManager->getSound("GameoverTheme").setLoop(1);
 
-		this->states->pop();
-		this->states->push(new GameOverState(this->window, this->states, this->textureManager, player.get(), this->soundManager, this->gameDuration.asSeconds() / 60, static_cast<int>(this->gameDuration.asSeconds()) % 60));
+		const auto [minutes, seconds] = getGameDuration();
+		next = {Screen::GameOver, player->getScore(), minutes, seconds};
+	} else if (next.screen == Screen::Menu) {
+		soundManager->getSound("GameplayTheme").stop();
+		soundManager->getSound("MainTheme").play();
+		soundManager->getSound("MainTheme").setLoop(true);
 	}
 
 }

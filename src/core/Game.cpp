@@ -1,4 +1,9 @@
 #include "core/Game.h"
+#include "states/MainMenu.h"
+#include "states/GameState.h"
+#include "states/GameOverState.h"
+#include "states/OptionsState.h"
+#include "states/HighScoreState.h"
 
 void Game::initWindow() {
     window.create(sf::VideoMode(1296, 720), "Tower Defense - JKozienski", sf::Style::None);
@@ -10,8 +15,30 @@ void Game::initWindow() {
 
 }
 
-void Game::initStates() {
-    this->states.push(new MainMenu(&window, &states, &textureManager, &soundManager));
+void Game::applyTransition(Transition transition) {
+    switch (transition.screen) {
+    case Screen::Stay:
+        return;
+    case Screen::Menu:
+        activeState = std::make_unique<MainMenu>(&window, &textureManager, &soundManager);
+        break;
+    case Screen::Gameplay:
+        activeState = std::make_unique<GameState>(&window, &textureManager, &soundManager);
+        break;
+    case Screen::Options:
+        activeState = std::make_unique<OptionsState>(&window, &textureManager, &soundManager);
+        break;
+    case Screen::HighScores:
+        activeState = std::make_unique<HighScoresState>(&window, &textureManager, &soundManager);
+        break;
+    case Screen::GameOver:
+        activeState = std::make_unique<GameOverState>(&window, &textureManager, &soundManager,
+            transition.score, transition.minutes, transition.seconds);
+        break;
+    case Screen::Exit:
+        window.close();
+        break;
+    }
 }
 
 void Game::initTextures()
@@ -61,15 +88,7 @@ Game::Game() {
     soundManager.getSound("MainTheme").setLoop(1);
 
     this->initTextures();
-    this->initStates();
-}
-
-Game::~Game() {
-
-    while (!this->states.empty()) {
-        delete this->states.top();
-        this->states.pop();
-    }
+    applyTransition({Screen::Menu});
 }
 
 void Game::updateDt() {
@@ -83,45 +102,22 @@ void Game::updateSFMLEvents() {
             return;
         }
 
-        if (!this->states.empty()) {
-            this->states.top()->handleInput(this->sfEvent);
-        };
-
+        activeState->handleInput(sfEvent);
     }
 }
 
 void Game::update() {
-    this->updateSFMLEvents();
+    updateSFMLEvents();
     if (!window.isOpen()) return;
 
-    if (!this->states.empty()) {
-        this->states.top()->update(this->dt);
-
-        if (this->states.top()->getQuit()) {
-            this->states.top()->endState();
-            delete this->states.top();
-            this->states.pop();
-            if (this->states.empty()) {
-                this->states.push(new MainMenu(&window, &states, &textureManager, &soundManager));
-
-            }
-            else if (this->states.top()->getMenuReturn()) {
-                this->states.push(new MainMenu(&window, &states, &textureManager, &soundManager));
-
-            }
-        }
-    }
-    else {
-        window.close();
-    }
+    activeState->update(dt);
+    // Replace the state only after its update has returned.
+    applyTransition(activeState->transition());
 }
+
 void Game::render() {
     window.clear(sf::Color::Black);
-
-    if (!this->states.empty()) {
-        this->states.top()->render(&window);
-    }
-
+    activeState->render(&window);
     window.display();
 }
 

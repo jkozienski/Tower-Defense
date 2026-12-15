@@ -1,8 +1,6 @@
 #pragma once
 #include "core/State.h"
-#include "states/GameOverState.h"
 #include "ui/MenuUI.h"
-#include "states/MainMenu.h"
 #include "entities/enemies/Enemy.h"
 #include "ui/GameplayUI.h"
 #include "entities/Projectile.h"
@@ -36,7 +34,7 @@ private:
 	std::future<void> asyncTimer;
 
 public:
-	GameState(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager);
+	GameState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager);
 	virtual ~GameState();
 
 	void checkPlayerHP();
@@ -50,7 +48,6 @@ public:
 
 	std::pair<int, int> getGameDuration() const;
 
-	void endState();
 	void updateKeybinds(const float& dt);
 	void update(const float& dt);
 	void render(sf::RenderTarget* target = nullptr);

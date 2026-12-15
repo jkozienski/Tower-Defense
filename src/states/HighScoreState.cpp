@@ -1,6 +1,9 @@
+#include <fstream>
+#include <algorithm>
+#include <sstream>
 #include "states/HighScoreState.h"
 
-HighScoresState::HighScoresState(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager) : State(window, states, textureManager,soundManager) {
+HighScoresState::HighScoresState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager) : State(window, textureManager, soundManager) {
     returnButton = std::make_unique<MenuUI>(sf::Vector2f(410, 48), sf::Vector2f(1000, 600),
         sf::Color::Black, "Return");
 
@@ -52,11 +55,6 @@ void HighScoresState::initMainText()
     this->mainText.setPosition(windowSize.x * 0.22f, windowSize.y*0.07f);
 }
 
-void HighScoresState::endState() {
-    this->quit = true;
-    this->menuReturn = true;
-}
-
 void HighScoresState::updateKeybinds(const float& dt) {
     this->checkForQuit();
 }
@@ -87,7 +85,7 @@ void HighScoresState::update(const float& dt) {
 
     if (this->returnButton->isPressed()) {
         this->soundManager->getSound("ButtonClick").play();
-        this->endState();
+        next = {Screen::Menu};
 
     }
 }

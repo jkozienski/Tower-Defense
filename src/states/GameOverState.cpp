@@ -1,10 +1,11 @@
+#include <fstream>
 #include "states/GameOverState.h"
 
-GameOverState::GameOverState(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, Player* player, SoundManager* soundManager, int minutes, int seconds)
-    : State(window, states, textureManager, soundManager) {
+GameOverState::GameOverState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager, int finalScore, int minutes, int seconds)
+    : State(window, textureManager, soundManager) {
 
     this->background.setTexture(this->textureManager->getTexture("GameOver"));
-    score = player->getScore();
+    score = finalScore;
 
     this->font.loadFromFile("assets/fonts/04B_30__.TTF");
     gameOverText.setFont(font);
@@ -51,15 +52,6 @@ void GameOverState::savePlayerScore(const std::string& name, int score,int minut
     }
 }
 
-void GameOverState::endState() {
-    this->soundManager->getSound("GameoverTheme").stop();
-    this->soundManager->getSound("MainTheme").play();
-
-    this->quit = true;
-    this->menuReturn = true;
-    this->states->push(new MainMenu(this->window, this->states, this->textureManager, this->soundManager));
-}
-
 void GameOverState::updateKeybinds(const float& dt) {
     this->checkForQuit();
 }
@@ -87,7 +79,9 @@ void GameOverState::update(const float& dt) {
 
     if (quitButton->isPressed()) {
         this->savePlayerScore(this->playerName, score, this->minutes, this->seconds);
-        this->endState();
+        soundManager->getSound("GameoverTheme").stop();
+        soundManager->getSound("MainTheme").play();
+        next = {Screen::Menu};
 
     }
     this->playerNameText.setString(playerName);

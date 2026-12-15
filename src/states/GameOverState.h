@@ -1,7 +1,6 @@
 #pragma once
 #include "core/State.h"
 #include "ui/MenuUI.h"
-#include "states/MainMenu.h"
 #include <regex>
 
 class GameOverState : public State {
@@ -21,10 +20,9 @@ private:
     bool isValidPlayerName(const std::string& name);
     void savePlayerScore(const std::string& name, int score,int minutes, int seconds);
 public:
-    GameOverState(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, Player* player, SoundManager* soundManager,int minutes,int seconds);
+    GameOverState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager, int finalScore, int minutes, int seconds);
     virtual ~GameOverState();
 
-    void endState() override;
     void updateKeybinds(const float& dt) override;
     void handleInput(sf::Event& event) override;
     void update(const float& dt) override;

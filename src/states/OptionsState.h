@@ -19,10 +19,9 @@ private:
     void initOptionText();
 
 public:
-    OptionsState(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager);
+    OptionsState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager);
     virtual ~OptionsState();
 
-    void endState() override;
     void updateKeybinds(const float& dt) override;
     void drawBackGround();
     void update(const float& dt) override;

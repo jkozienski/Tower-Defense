@@ -13,12 +13,12 @@ private:
 
     void loadAndSortScores();
 public:
-    HighScoresState(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager);
+    HighScoresState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager);
     virtual ~HighScoresState();
 
     void initMainText();
     void initFont();
-    void endState() override;
+
     void updateKeybinds(const float& dt) override;
     void drawBackGround();
     void update(const float& dt) override;

@@ -1,6 +1,6 @@
 #include "states/MainMenu.h"
 
-MainMenu::MainMenu(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager) : State(window,states,textureManager, soundManager)
+MainMenu::MainMenu(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager) : State(window, textureManager, soundManager)
 {
 	{
 		this->button["Start_Game"] = std::make_unique<MenuUI>(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x * 0.6527f,this->window->getSize().y * 0.555f),
@@ -40,11 +40,6 @@ void MainMenu::drawMenuBG()
 	this->window->draw(background);
 }
 
-void MainMenu::endState()
-{
-	this->quit = true;
-}
-
 void MainMenu::updateKeybinds(const float& dt)
 {
 	this->checkForQuit();
@@ -58,26 +53,23 @@ void MainMenu::updateButtons()
 		this->soundManager->getSound("ButtonClick").play();
 
 		this->soundManager->getSound("MainTheme").stop();
-		this->states->pop();
-		this->states->push(new GameState(this->window, this->states, this->textureManager,this->soundManager));
+		next = {Screen::Gameplay};
 	}
 	else if (this->button["Options"]->isPressed()) {
 		this->soundManager->getSound("ButtonClick").play();
 
-		this->states->pop();
-		this->states->push(new OptionsState(this->window, this->states, this->textureManager, this->soundManager));
+		next = {Screen::Options};
 	}
 	else if (this->button["High_Scores"]->isPressed()) {
 		this->soundManager->getSound("ButtonClick").play();
 
-		this->states->pop();
-		this->states->push(new HighScoresState(this->window, this->states, this->textureManager, this->soundManager));
+		next = {Screen::HighScores};
 	}
 
 	else if (this->button["Quit"]->isPressed()) {
 		this->soundManager->getSound("ButtonClick").play();
 
-		this->window->close();
+		next = {Screen::Exit};
 	}
 }
 
@@ -90,7 +82,6 @@ void MainMenu::update(const float& dt)
 
 	this->updateKeybinds(dt);
 	this->updateButtons();
-	this->checkForQuit();
 
 }
 

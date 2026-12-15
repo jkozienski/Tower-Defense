@@ -1,28 +1,14 @@
 #include "core/State.h"
 
-State::State(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager) : window(window),states(states), textureManager(textureManager), soundManager(soundManager)
-{
-
-	this->quit = false;
-	this->menuReturn = false;
-}
+State::State(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager)
+    : textureManager(textureManager), soundManager(soundManager), window(window) {}
 
 State::~State() = default;
-
-const bool& State::getQuit() const
-{
-	return this->quit;
-}
-
-const bool& State::getMenuReturn() const
-{
-	return this->menuReturn;
-}
 
 void State::checkForQuit()
 {
 	if (sf::Keyboard::isKeyPressed(sf::Keyboard::Escape)) {
-		this->quit = true;
+		next = {Screen::Menu};
 	}
 
 }

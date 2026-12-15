@@ -1,7 +1,7 @@
 #include "states/OptionsState.h"
 
-OptionsState::OptionsState(sf::RenderWindow* window, std::stack<State*>* states, TextureManager* textureManager, SoundManager* soundManager)
-    : State(window, states, textureManager,soundManager) {
+OptionsState::OptionsState(sf::RenderWindow* window, TextureManager* textureManager, SoundManager* soundManager)
+    : State(window, textureManager, soundManager) {
     returnButton = std::make_unique<MenuUI>(sf::Vector2f(410, 48), sf::Vector2f(this->window->getSize().x*0.765f, this->window->getSize().y * 0.835f), sf::Color::Red, "Return");
     volumeUpButton = std::make_unique<MenuUI>(sf::Vector2f(50, 50), sf::Vector2f(this->window->getSize().x * 0.34f, this->window->getSize().y * 0.3f), sf::Color::Green, "+");
     volumeDownButton = std::make_unique<MenuUI>(sf::Vector2f(50, 50), sf::Vector2f(this->window->getSize().x * 0.28f, this->window->getSize().y * 0.3f), sf::Color::Green, "-");
@@ -41,11 +41,6 @@ void OptionsState::initFont()
     }
 }
 
-void OptionsState::endState() {
-    std::cout << "Koniec options";
-    this->quit = true;
-}
-
 void OptionsState::updateKeybinds(const float& dt) {
     this->checkForQuit();
 }
@@ -80,7 +75,7 @@ void OptionsState::update(const float& dt) {
 
         this->soundManager->getSound("ButtonClick").play();
 
-        this->endState();
+        next = {Screen::Menu};
     }
 
     if (volumeUpButton->isPressed()) {
