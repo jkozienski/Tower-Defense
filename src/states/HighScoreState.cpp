@@ -1,18 +1,17 @@
+#include "ui/MenuFrame.h"
 #include <fstream>
 #include <algorithm>
 #include <sstream>
 #include "states/HighScoreState.h"
 
 HighScoresState::HighScoresState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio) : State(renderWindow, texturesIn, audio) {
-    prepareBackground("HighScoresBG");
-    returnButton = std::make_unique<MenuUI>(font, sf::FloatRect(965,596,300,64), "Return");
-    this->loadAndSortScores();
-
-    this->initMainText();
-    prepareRows();
+    loadAndSortScores();
+    for (std::size_t i=0;i<highScores.size() && i<8;++i) {
+        const auto& [name,score,minutes,seconds]=highScores[i];
+        rows.push_back({std::to_string(i+1),name,std::to_string(score),
+            std::to_string(minutes)+":"+(seconds<10 ? "0" : "")+std::to_string(seconds)});
+    }
 }
-
-HighScoresState::~HighScoresState() = default;
 
 void HighScoresState::loadAndSortScores()
 {
@@ -38,72 +37,47 @@ void HighScoresState::loadAndSortScores()
 }
 
 
-void HighScoresState::initMainText()
-{
-    this->mainText.setString("Leaderboard");
-    this->mainText.setFont(this->font);
-    this->mainText.setCharacterSize(60);
-    this->mainText.setFillColor(sf::Color::Black);
-
-    const sf::Vector2f windowSize(window->getView().getSize());
-    this->mainText.setPosition((windowSize.x-mainText.getLocalBounds().width)/2, windowSize.y*0.08f);
-}
-
 void HighScoresState::updateKeybinds(const float&) {
-    this->checkForQuit();
+    checkForQuit();
 }
 
-
-void HighScoresState::update(const float&) {
-    this->updateMousePos();
-    this->returnButton->update(this->mousePos);
-
-    if (this->returnButton->isPressed()) {
-        this->soundManager->getSound("ButtonClick").play();
-        next = {Screen::Menu};
-
+void HighScoresState::update(const float& dt) {
+    updateMousePos();
+    updateKeybinds(dt);
+    if (ui::pointerState(returnButton,mousePos)==ui::State::Pressed) {
+        soundManager->getSound("ButtonClick").play();
+        next={Screen::Menu};
     }
 }
 
 void HighScoresState::render(sf::RenderTarget* target) {
-    if (!target) {
-        target = this->window;
+    if (!target) target=window;
+    ui::Canvas c(*target,textureManager->getUIAtlas(),font);
+    ui::menuFrame(*target,c,"High Scores","trophy");
+    const auto line=[&](float y,const std::array<std::string,4>& columns,sf::Color color) {
+        c.text({195,y,92,42},columns[0],ui::theme::body,color);
+        c.text({326,y,340,42},columns[1],ui::theme::body,color,true);
+        c.text({683,y,222,42},columns[2],ui::theme::body,color);
+        c.text({936,y,202,42},columns[3],ui::theme::body,color);
+    };
+    line(116,{"Rank","Player","Score","Time"},ui::theme::gold);
+    c.icon({Sheet::Panels,"line"},{144,155,1008,18});
+    if (rows.empty()) {
+        c.icon({Sheet::General,"podium"},{581,228,134,126});
+        c.text({200,369,896,50},"No scores yet",ui::theme::heading,ui::theme::gold);
+        c.text({200,426,896,40},"Finish a game to record your first score.",ui::theme::body,ui::theme::paper);
     }
-
-    target->draw(background);
-
-    returnButton->render(target);
-    target->draw(this->mainText);
-
-    for (const auto& row : rows) target->draw(row);
-}
-
-void HighScoresState::prepareRows() {
-    const sf::Vector2f viewport(window->getView().getSize());
-    rows.reserve(8);
-    sf::Text scoreText;
-    scoreText.setFont(this->font);
-    int size = 36;
-    scoreText.setCharacterSize(size);
-    scoreText.setFillColor(sf::Color::Yellow);
-    float yOffset = 200.0f;
-
-    auto topScores = highScores | std::views::take(8);
-    for (const auto& score : topScores) {
-        std::string displayText = std::get<0>(score) + " - " + std::to_string(std::get<1>(score)) + ", " +
-            std::to_string(std::get<2>(score)) + "m " + std::to_string(std::get<3>(score)) + "s ";
-
-        scoreText.setString(displayText);
-        scoreText.setCharacterSize(size);
-        while (scoreText.getLocalBounds().width > viewport.x - 160 && scoreText.getCharacterSize() > 12)
-            scoreText.setCharacterSize(scoreText.getCharacterSize()-1);
-        scoreText.setPosition(viewport.x / 2 - scoreText.getLocalBounds().width / 2, yOffset);
-        rows.push_back(scoreText);
-        yOffset += 45.0f;
-        if (size > 25) {
-            size -= 4;
-            scoreText.setFillColor(sf::Color::Black);
-            scoreText.setCharacterSize(size);
-        }
+    const std::array medals{ui::theme::gold,sf::Color(204,222,243),sf::Color(243,159,96)};
+    for (std::size_t i=0;i<rows.size();++i) {
+        const float y=177+49.f*float(i);
+        const auto color=i<medals.size() ? medals[i] : ui::theme::paper;
+        const ui::Box medal{154,y+3,36,36};
+        if (i==0) c.icon({Sheet::General,"crown"},medal);
+        if (i==1) c.icon({Sheet::Decor,"silver"},medal);
+        if (i==2) c.icon({Sheet::Decor,"gold"},medal,color);
+        line(y,rows[i],color);
     }
+    c.icon({Sheet::Panels,"line"},{144,568,1008,18});
+    c.text({158,598,620,52},"Top 8",ui::theme::body,ui::theme::muted,true);
+    c.button(returnButton,"Return",ui::Tone::Wood,ui::pointerState(returnButton,mousePos));
 }

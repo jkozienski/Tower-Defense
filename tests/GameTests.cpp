@@ -1580,7 +1580,29 @@ struct GameTests {
         CHECK(list.highScores.size() == 2 && list.rows.size() == 2);
         CHECK(list.highScores[0] == std::make_tuple("Test99", 500, 1, 25));
         CHECK(list.highScores[1] == std::make_tuple("Old", 10, 2, 3));
+        CHECK(list.rows[1][3]=="2:03");
+        {
+            std::ofstream sample("HighsSores.txt",std::ios::app);
+            int points=10100;
+            for (auto name : {"Aster","Rowan","Elara","Thorne","Sable","Mira","Orin","Kael","Lumen"}) {
+                sample << name << ' ' << points << ' ' << points/500 << ' ' << points%57 << '\n';
+                points-=825;
+            }
+        }
+        game.applyTransition({Screen::HighScores});
+        auto& full=dynamic_cast<HighScoresState&>(*game.activeState);
+        CHECK(full.rows.size()==8 && full.rows.front()[1]=="Aster" && full.rows.back()[1]=="Kael");
         fs::current_path(base);
+        if (std::getenv("TD_GUI_CAPTURE")) {
+            for (auto size : {sf::Vector2u(1024,768),sf::Vector2u(1296,720),sf::Vector2u(1920,1080)}) {
+                sf::RenderTexture target;
+                CHECK(target.create(size.x,size.y));
+                Display::fitView(target);
+                full.render(&target);
+                target.display();
+                CHECK(target.getTexture().copyToImage().saveToFile("leaderboard-"+std::to_string(size.x)+".png"));
+            }
+        }
         fs::remove(scratch / "HighsSores.txt");
         fs::remove(scratch);
     }
@@ -2179,10 +2201,49 @@ struct GameTests {
         CHECK(options.controls[0].contains({525,151}));
         CHECK(options.controls[2].contains({1140,151}));
         CHECK(options.controls[17].contains({1100,625}));
+        if (std::getenv("TD_GUI_CAPTURE")) {
+            for (auto size : {sf::Vector2u(1024,768),sf::Vector2u(1920,1080),sf::Vector2u(1296,720)}) {
+                CHECK(target.create(size.x,size.y));
+                Display::fitView(target);
+                capture("options-"+std::to_string(size.x));
+            }
+        }
         capture("options");
+        const auto initial=options.draft;
+        options.activate({797,424});
+        CHECK(options.draft.vsync!=initial.vsync);
+        options.activate({797,424});
+        CHECK(options.draft==initial);
+        const float initialVolume=options.volume;
+        sf::Event drag{};
+        drag.type=sf::Event::MouseButtonPressed;
+        auto p=game.window.mapCoordsToPixel({570,151});
+        drag.mouseButton={sf::Mouse::Left,p.x,p.y};
+        options.handleInput(drag);
+        CHECK(options.volume==0);
+        drag.type=sf::Event::MouseMoved;
+        p=game.window.mapCoordsToPixel({832,151});
+        drag.mouseMove={p.x,p.y};
+        options.handleInput(drag);
+        CHECK(options.volume==50);
+        drag.type=sf::Event::MouseButtonReleased;
+        p=game.window.mapCoordsToPixel({1190,151});
+        drag.mouseButton={sf::Mouse::Left,p.x,p.y};
+        options.handleInput(drag);
+        CHECK(options.volume==100 && !options.dragging);
+        game.soundManager.setVolume(initialVolume);
+        if (std::getenv("TD_GUI_CAPTURE")) {
+            game.display.pending=true;
+            game.display.timer.restart();
+            capture("options-confirm");
+            game.display.pending=false;
+        }
         game.applyTransition({Screen::HighScores});
-        CHECK(dynamic_cast<HighScoresState&>(*game.activeState).returnButton->contains({1100,625}));
+        auto& board=dynamic_cast<HighScoresState&>(*game.activeState);
+        CHECK(board.returnButton.contains({1100,625}));
         capture("leaderboard");
+        board.rows.clear();
+        capture("leaderboard-empty");
         game.applyTransition({Screen::GameOver, 100, 2, 30});
         CHECK(dynamic_cast<GameOverState&>(*game.activeState).quitButton->contains({650,550}));
         capture("game-over");
