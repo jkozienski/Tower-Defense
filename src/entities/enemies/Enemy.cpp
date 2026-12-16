@@ -46,11 +46,15 @@ const sf::RectangleShape& Enemy::getShape() const
     return this->shape;
 }
 
+sf::Vector2f Enemy::tileCenter() const {
+    return position + sf::Vector2f(map->getWidthTile()/2, map->getHeightTile()/2);
+}
+
 void Enemy::setPosition(sf::Vector2f newPosition) {
     // Targeting still uses the tile corner. Only the artwork pivots at its center.
     position = newPosition;
     shape.setPosition(position);
-    sprite.setPosition(position + sf::Vector2f(map->getWidthTile()/2, map->getHeightTile()/2));
+    sprite.setPosition(tileCenter());
 }
 
 void Enemy::setHealth(int newHealth) { health = newHealth*100; }
@@ -89,10 +93,9 @@ void Enemy::drawHealthOnHover(sf::RenderTarget& target, sf::Vector2f cursor) con
 }
 
 sf::FloatRect Enemy::getGlobalBounds() const {
-    // Using the rotated bounding box would enlarge the hit area during turns.
-    const auto topLeft = sprite.getPosition() - sprite.getOrigin();
-    const auto bounds = sprite.getLocalBounds();
-    return {topLeft.x, topLeft.y, bounds.width, bounds.height};
+    constexpr float hitSize = 48.f;
+    const auto center = tileCenter();
+    return {center.x - hitSize/2, center.y - hitSize/2, hitSize, hitSize};
 }
 
 void Enemy::alignSprite() {

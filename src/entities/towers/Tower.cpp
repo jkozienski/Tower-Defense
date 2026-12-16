@@ -23,23 +23,25 @@ bool Tower::apply(upgrades::Card card) {
 }
 
 sf::FloatRect Tower::footprint() const {
-    // The rotated barrel may extend into a neighbouring tile.
-    const auto box = sprite.getLocalBounds();
-    return {position.x,position.y,box.width,box.height};
+    // Building and selection always occupy one logical cell, including during turns.
+    constexpr float cell = 48.f;
+    return {position.x, position.y, cell, cell};
 }
 
 void Tower::setPosition(float x, float y) {
     position = {x,y};
     shape.setPosition(position);
     const auto box = footprint();
-    // All three 48x48 textures face up, with the circular hub at (24,32).
-    sprite.setOrigin(box.width/2, box.height*2/3);
-    sprite.setPosition(position + sf::Vector2f(box.width/2,box.height/2));
+    const auto center = position + sf::Vector2f(box.width/2,box.height/2);
+    // The current artwork faces up with its hub two thirds down the image.
+    const auto art = sprite.getLocalBounds();
+    sprite.setOrigin(art.width/2, art.height*2/3);
+    sprite.setPosition(center);
     rangeCoverage.setRadius(radius());
     rangeCoverage.setOutlineThickness(-2.f);
     rangeCoverage.setOutlineColor({32, 110, 64, 210});
     rangeCoverage.setOrigin(radius(),radius());
-    rangeCoverage.setPosition(sprite.getPosition());
+    rangeCoverage.setPosition(center);
 }
 
 void Tower::turnTowards(const Enemy& target, float dt) {
@@ -75,7 +77,8 @@ void Tower::fire(const Enemy& target) {
     sf::Vector2f direction = target.getPosition() - this->getPosition();
     float length = std::sqrt(direction.x * direction.x + direction.y * direction.y);
     if (length > 0) direction /= length;
-    else direction = (muzzle()-sprite.getPosition())/sprite.getOrigin().y;
+    // Coincident target: use the facing only, independent of scale and pivot.
+    else direction = sf::Transform().rotate(sprite.getRotation()).transformPoint(0.f,-1.f);
 
     projectile.emplace(textureManager->getTexture("Projectile1"),
                        sf::Vector2f(position.x + 16.f, position.y), direction, projectileSpeed, muzzle());

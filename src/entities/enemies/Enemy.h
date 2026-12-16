@@ -43,6 +43,7 @@ protected:
 	sf::Texture texture;
 	sf::Vector2f position;
     void updateFacing();
+    sf::Vector2f tileCenter() const;
 
 	TextureManager* textureManager;
 	Map* map;

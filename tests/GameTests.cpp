@@ -738,6 +738,59 @@ struct GameTests {
         CHECK(play.player->getCoins() == balance::profile(play.level).money - balance::towers[0].price);
     }
 
+    void hitboxes() {
+        auto& play = start();
+        play.waveManager->startNewWave();
+        auto& enemies = play.waveManager->getEnemies();
+        CHECK(!enemies.empty());
+        for (auto& unit : enemies) unit->setPosition({-500,0});
+        auto& enemy = *enemies.front();
+        const auto& art = game.textureManager.getWorldAtlas().towers;
+        const sf::Vector2f pos(240,240);
+        const sf::FloatRect cell(pos,{48,48});
+        enemy.setPosition(pos);
+        enemy.sprite.setTextureRect({0,0,9,13});
+        enemy.sprite.setOrigin(2,7);
+        enemy.sprite.setScale(3,5);
+        enemy.sprite.setRotation(45);
+        enemy.sprite.move(80,40);
+        CHECK(enemy.getGlobalBounds() == cell);
+
+        auto tower = play.gameplayUI->createTower(0);
+        tower->sprite = art.sprite("archer");
+        tower->sprite.setScale(0.2f,0.3f);
+        tower->setPosition(pos.x,pos.y);
+        tower->sprite.setRotation(90);
+        tower->sprite.setOrigin(0,0);
+        CHECK(tower->footprint() == cell);
+        CHECK(tower->rangeCoverage.getPosition() == sf::Vector2f(264,264));
+        CHECK(tower->detectEnemies() == &enemy);
+        tower->handleMouseInteraction({288,264});
+        CHECK(!tower->showRange);
+        tower->handleMouseInteraction({287,264});
+        CHECK(tower->showRange);
+
+        // A coincident target must not turn a zero visual pivot into division by zero.
+        tower->fire(enemy);
+        tower->projectile->update(0.05f);
+        CHECK(tower->projectile->getPosition() == sf::Vector2f(291,240));
+
+        // At x=232 the right edge only touches the enemy. One unit later it hits.
+        enemy.setHealth(100);
+        const sf::Vector2f startPos(168,240), heading(1,0), muzzle(180,212);
+        auto& shot = tower->projectile;
+        shot.emplace(art.texture(),startPos,heading,64.f,muzzle);
+        CHECK(shot->visualCenter() == muzzle);
+        shot->update(1.f);
+        CHECK(shot->visualCenter() == sf::Vector2f(236,244));
+        CHECK(shot->getGlobalBounds() == sf::FloatRect(232,240,8,8));
+        tower->checkCollisions();
+        CHECK(shot && enemy.getHealth() == 100);
+        shot->update(1.f/64);
+        tower->checkCollisions();
+        CHECK(!shot && enemy.getHealth() < 100);
+    }
+
     void towerRotation() {
         auto& play = start();
         play.waveManager->startNewWave();
@@ -1804,6 +1857,7 @@ int main(int argc, char** argv) try {
     else if (scenario == "waves") tests.waves();
     else if (scenario == "traps") tests.trapsTest();
     else if (scenario == "combat") tests.combat();
+    else if (scenario == "hitboxes") tests.hitboxes();
     else if (scenario == "scores") tests.scores();
     else if (scenario == "lifecycle") tests.lifecycle();
     else throw std::invalid_argument("Unknown scenario");

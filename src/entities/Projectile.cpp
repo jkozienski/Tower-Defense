@@ -1,17 +1,21 @@
 #include "entities/Projectile.h"
 #include <algorithm>
 
+namespace {
+constexpr float hitSize = 8.f;
+const sf::Vector2f centerOffset(hitSize/2, hitSize/2);
+}
+
 Projectile::Projectile(const sf::Texture& texture, sf::Vector2f startPosition, sf::Vector2f heading, float initialSpeed, sf::Vector2f muzzle)
     : sprite(texture), speed(initialSpeed), position(startPosition), direction(heading) {
     sprite.setOrigin(sf::Vector2f(texture.getSize())/2.f);
-    launchOffset = muzzle - (position + sprite.getOrigin());
+    launchOffset = muzzle - (position + centerOffset);
     sprite.setPosition(muzzle);
 }
 
 sf::FloatRect Projectile::getGlobalBounds() const
 {
-    const auto bounds = sprite.getLocalBounds();
-    return {position.x,position.y,bounds.width,bounds.height};
+    return {position.x, position.y, hitSize, hitSize};
 }
 
 sf::Vector2f Projectile::getPosition() const {
@@ -24,7 +28,7 @@ void Projectile::update(const float& dt) {
     // Blend the visual launch offset out over the first two hub-to-tip lengths.
     constexpr float blendDistance = 64.f;
     launchDistance = std::min(blendDistance,launchDistance + speed*dt);
-    sprite.setPosition(position + sprite.getOrigin() + launchOffset*(1.f-launchDistance/blendDistance));
+    sprite.setPosition(position + centerOffset + launchOffset*(1.f-launchDistance/blendDistance));
 }
 
 void Projectile::render(sf::RenderTarget* target) {
