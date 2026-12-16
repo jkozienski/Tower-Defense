@@ -27,6 +27,11 @@ public:
             flush();
             texture = sprite.getTexture();
         }
+        appendQuad(vertices,sprite);
+    }
+
+    // Also used for geometry cached between frames, with a single atlas.
+    static void appendQuad(sf::VertexArray& vertices,const sf::Sprite& sprite) {
         const auto& transform = sprite.getTransform();
         const auto r = sprite.getTextureRect();
         const auto color = sprite.getColor();

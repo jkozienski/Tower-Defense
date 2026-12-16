@@ -38,21 +38,10 @@ void Game::applyTransition(Transition transition) {
 
 void Game::initTextures()
 {
-    textureManager.loadTexture("MainMenuBG", "assets/textures/backgrounds/Menu.png");
-
-
-    textureManager.loadTexture("HPfull", "assets/textures/ui/HPfull.png");
-    textureManager.loadTexture("HPhalf", "assets/textures/ui/HPhalf.png");
-    textureManager.loadTexture("HPnull", "assets/textures/ui/HPnull.png");
-
+    // The original tower dimensions still define the muzzle transform.
     textureManager.loadTexture("TurretLVL1", "assets/textures/towers/Turret1.png");
     textureManager.loadTexture("TurretLVL2", "assets/textures/towers/Turret2.png");
     textureManager.loadTexture("TurretLVL3", "assets/textures/towers/Turret3.png");
-    textureManager.loadTexture("Projectile1", "assets/textures/towers/Projectile1.png");
-
-    textureManager.loadTexture("Coin", "assets/textures/ui/coin.png");
-    textureManager.loadTexture("WaveIcon", "assets/textures/ui/WaveIcon.png");
-
 }
 
 void Game::initSounds()

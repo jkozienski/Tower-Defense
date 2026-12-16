@@ -152,10 +152,12 @@ void testPlayer() {
 struct GameTests {
     Game game{std::filesystem::path{}};
 
-    void captureUpgradeScreen(const std::string& tag) {
+    // Keep the logical resolution last for subsequent input checks.
+    inline static const sf::Vector2u screenSizes[]{{1024,768},{1920,1080},{2560,1440},{1296,720}};
+
+    void captureScreenSizes(const std::string& tag) {
         if (!std::getenv("TD_GUI_CAPTURE")) return;
-        for (auto size : {sf::Vector2u(1024,768),sf::Vector2u(1296,720),
-                          sf::Vector2u(1920,1080),sf::Vector2u(2560,1440)}) {
+        for (auto size : screenSizes) {
             if (size.x>sf::Texture::getMaximumSize()) continue;
             sf::RenderTexture target;
             CHECK(target.create(size.x,size.y));
@@ -1613,6 +1615,10 @@ struct GameTests {
         game.applyTransition({Screen::GameOver, 500, 1, 25});
         auto& over = dynamic_cast<GameOverState&>(*game.activeState);
         CHECK(over.isValidPlayerName("Test99") && !over.isValidPlayerName("bad name"));
+        const auto bytes=fs::file_size("HighsSores.txt");
+        over.savePlayerScore("");
+        over.savePlayerScore("bad name");
+        CHECK(fs::file_size("HighsSores.txt")==bytes);
         over.savePlayerScore("Test99");
         game.applyTransition({Screen::HighScores});
         auto& list = dynamic_cast<HighScoresState&>(*game.activeState);
@@ -1633,7 +1639,8 @@ struct GameTests {
         CHECK(full.rows.size()==8 && full.rows.front()[1]=="Aster" && full.rows.back()[1]=="Kael");
         fs::current_path(base);
         if (std::getenv("TD_GUI_CAPTURE")) {
-            for (auto size : {sf::Vector2u(1024,768),sf::Vector2u(1296,720),sf::Vector2u(1920,1080)}) {
+            for (auto size : screenSizes) {
+                if (size.x>sf::Texture::getMaximumSize()) continue;
                 sf::RenderTexture target;
                 CHECK(target.create(size.x,size.y));
                 Display::fitView(target);
@@ -1644,6 +1651,34 @@ struct GameTests {
         }
         fs::remove(scratch / "HighsSores.txt");
         fs::remove(scratch);
+    }
+
+    void checkHeartRendering(const GameplayUI& ui) {
+        sf::RenderTexture target;
+        CHECK(target.create(320,40));
+        const auto& sheet=game.textureManager.getUIAtlas()[Sheet::General].texture();
+        const auto draw=[&](bool batch) {
+            if (batch) target.draw(ui.healthQuads,&sheet);
+            else for (const auto& heart : ui.healthSprites) target.draw(heart);
+        };
+        const auto frame=[&](bool batch) {
+            target.clear();
+            draw(batch);
+            target.display();
+            return target.getTexture().copyToImage();
+        };
+        const auto original=frame(false), grouped=frame(true);
+        for (unsigned y=0;y<40;++y) for (unsigned x=0;x<320;++x)
+            CHECK(original.getPixel(x,y)==grouped.getPixel(x,y));
+        if (std::getenv("TD_HUD_BENCH")) {
+            for (bool batch : {false,true}) {
+                sf::Clock timer;
+                for (int i=0;i<2000;++i) draw(batch);
+                target.display();
+                std::cout << "Hearts draws " << (batch ? 1 : ui.healthSprites.size())
+                          << " us/strip " << static_cast<double>(timer.getElapsedTime().asMicroseconds())/2000.0 << '\n';
+            }
+        }
     }
 
     void hearts() {
@@ -1660,6 +1695,7 @@ struct GameTests {
                 for (int hp = cap; hp >= 0; --hp) {
                     ui.updateHealth();
                     CHECK(ui.healthSprites.size() == static_cast<std::size_t>((cap+1)/2));
+                    CHECK(ui.healthQuads.getVertexCount()==4*ui.healthSprites.size());
                     int represented = 0;
                     for (auto& heart : ui.healthSprites) {
                         auto b = heart.getGlobalBounds();
@@ -1671,6 +1707,9 @@ struct GameTests {
                         else CHECK(heart.getTextureRect()==icons.at("empty").rect);
                     }
                     CHECK(represented == hp);
+                    if (level==Difficulty::Medium && cap==upgrades::hpLimit && hp==cap-3) {
+                        checkHeartRendering(ui);
+                    }
                     p.decreaseHealth(1);
                 }
                 p.increaseHealth(cap+5);
@@ -1770,7 +1809,7 @@ struct GameTests {
         // Fixed visual fixtures. Restore the actual draw before completing the wave.
         play.mousePos = {648,300};
         play.draft->options = {{Damage,0},{FireInfusion,1},{Income,2}};
-        captureUpgradeScreen("draft-three");
+        captureScreenSizes("draft-three");
         CHECK(!play.upgradeUI.click({464,300},*play.draft,play.towers));
         CHECK(play.upgradeUI.click({648,300},*play.draft,play.towers));
         CHECK(play.draft->selected() && play.draft->selected()->kind==FireInfusion);
@@ -1794,7 +1833,7 @@ struct GameTests {
         play.mousePos = {160,70};
         const int originalHit = play.towers[1]->hitHundredths();
         capture("tip-upgrade");
-        captureUpgradeScreen("draft-target");
+        captureScreenSizes("draft-target");
         CHECK(play.towers[1]->hitHundredths()==originalHit && play.draft->selected());
         play.draft->target.reset();
         play.draft->options = saved;
@@ -2051,6 +2090,7 @@ struct GameTests {
         CHECK(labels.pool[0].age == 0 && enemy.getPathProgress() == 0);
         CHECK(labels.bursts[(next+1)%labels.bursts.size()].age == 0);
         capture("paused.png");
+        captureScreenSizes("pause");
         click(648,330);
         CHECK(!labels.enabled());
         labels.report({0,0},300,DamageKind::Explosion);
@@ -2169,9 +2209,8 @@ struct GameTests {
             if (std::getenv("TD_GUI_CAPTURE"))
                 CHECK(target.getTexture().copyToImage().saveToFile(name+".png"));
         };
-        for (auto size : {sf::Vector2u(1024,768), sf::Vector2u(1920,1080),
-                          sf::Vector2u(2560,1440), sf::Vector2u(1296,720)}) {
-            if (size.x==2560 && sf::Texture::getMaximumSize()<2560) continue;
+        for (auto size : screenSizes) {
+            if (size.x>sf::Texture::getMaximumSize()) continue;
             CHECK(target.create(size.x,size.y));
             Display::fitView(target);
             game.applyTransition({Screen::Gameplay});
@@ -2268,7 +2307,8 @@ struct GameTests {
             capture("hud-wave-"+std::to_string(size.x));
             game.applyTransition({Screen::Menu});
         }
-        for (auto size : {sf::Vector2u(1024,768), sf::Vector2u(1920,1080), sf::Vector2u(1296,720)}) {
+        for (auto size : screenSizes) {
+            if (size.x>sf::Texture::getMaximumSize()) continue;
             CHECK(target.create(size.x,size.y));
             Display::fitView(target);
             capture("main-menu-"+std::to_string(size.x));
@@ -2328,7 +2368,7 @@ struct GameTests {
         };
         powerTab(sf::Keyboard::Num1);
         capture("power-ups");
-        captureUpgradeScreen("meta-offense");
+        captureScreenSizes("meta-offense");
         const auto levels = profile.levels;
         const auto balanceBefore = profile.balance;
         profile.balance = 0;
@@ -2351,7 +2391,7 @@ struct GameTests {
         clickPower(1020,650);
         powerTab(sf::Keyboard::Num2);
         capture("power-confirm");
-        captureUpgradeScreen("meta-reset");
+        captureScreenSizes("meta-reset");
         clickPower(1040,195);
         CHECK(profile.balance==25);
         sf::Event dismiss{};
@@ -2391,7 +2431,8 @@ struct GameTests {
         CHECK(options.controls[2].contains({1140,151}));
         CHECK(options.controls[17].contains({1100,625}));
         if (std::getenv("TD_GUI_CAPTURE")) {
-            for (auto size : {sf::Vector2u(1024,768),sf::Vector2u(1920,1080),sf::Vector2u(1296,720)}) {
+            for (auto size : screenSizes) {
+                if (size.x>sf::Texture::getMaximumSize()) continue;
                 CHECK(target.create(size.x,size.y));
                 Display::fitView(target);
                 capture("options-"+std::to_string(size.x));
@@ -2440,12 +2481,16 @@ struct GameTests {
         capture("game-over");
         sf::Event typed{};
         typed.type=sf::Event::TextEntered;
+        typed.text.unicode=0x141; // Must not be truncated to ASCII A.
+        result.handleInput(typed);
+        CHECK(result.playerName.empty());
         for (char ch : std::string("EmberKnight12345!6")) {
             typed.text.unicode=ch;
             result.handleInput(typed);
         }
         CHECK(result.playerName=="EmberKnight12345");
         capture("game-over-name");
+        captureScreenSizes("game-over-name");
         auto& run = start();
         CHECK(run.menu.contains({24,24}));
         sf::Event escape{};

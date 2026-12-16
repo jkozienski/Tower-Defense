@@ -36,8 +36,6 @@ protected:
 	SoundManager* soundManager;
 	sf::RenderWindow* window;
 	const sf::Font& font;
-	sf::Sprite background;
-	void prepareBackground(const std::string& name);
     bool inputEnabled = true;
     Transition next;
 	sf::Vector2i TEMPmousePos;

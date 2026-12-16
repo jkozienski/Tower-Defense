@@ -1,3 +1,4 @@
+#include "resources/SpriteBatch.h"
 #include <stdexcept>
 #include <algorithm>
 #include <cmath>
@@ -70,6 +71,7 @@ void GameplayUI::updateHealth() {
     const int count = (player->getMaxHP()+1)/2;
     if (displayedHealth == player->getHealth() && static_cast<int>(healthSprites.size()) == count) return;
     displayedHealth = player->getHealth();
+    healthQuads.clear();
     healthSprites.resize(static_cast<std::size_t>(count));
     const auto& icons = textureManager->getUIAtlas()[Sheet::General];
     const float step = std::min(23.f,130.f/float(count));
@@ -81,6 +83,7 @@ void GameplayUI::updateHealth() {
         const float scale = step/heart.getLocalBounds().width;
         heart.setScale(scale,scale);
         heart.setPosition(std::round(first+float(i)*step),20);
+        SpriteBatch::appendQuad(healthQuads,heart);
     }
 }
 
@@ -314,7 +317,7 @@ void GameplayUI::render(sf::RenderTarget& target, bool globals) const {
         c.icon({Sheet::Decor,"gold"},{x-5,14,10,10});
     c.icon({Sheet::General,"crystal"},{555,4,30,30});
     c.text({584,0,114,39},std::to_string(waveManager->crystalsEarned())+" CP",16,{119,236,255});
-    for (const auto& heart : healthSprites) target.draw(heart);
+    target.draw(healthQuads,&textureManager->getUIAtlas()[Sheet::General].texture());
     c.text({293,0,87,39},std::to_string(player->getHealth())+"/"+std::to_string(player->getMaxHP()),
            ui::theme::body,ui::theme::paper);
     c.icon({Sheet::Combat,"gold"},{391,4,30,30});

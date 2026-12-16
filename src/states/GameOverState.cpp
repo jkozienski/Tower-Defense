@@ -5,18 +5,19 @@
 GameOverState::GameOverState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio, int finalScore, int elapsedMinutes, int elapsedSeconds, std::uint64_t crystals, int reachedWave)
     : State(renderWindow, texturesIn, audio), score(finalScore), wave(reachedWave),
       earnedCP(crystals), minutes(elapsedMinutes), seconds(elapsedSeconds) {
-    quitButton = std::make_unique<MenuUI>(font, sf::FloatRect(498,520,300,64), "Submit",18);
+    quitButton = std::make_unique<MenuUI>(font, sf::FloatRect(498,520,300,64), "Skip",18);
 }
 
 GameOverState::~GameOverState() = default;
 
 bool GameOverState::isValidPlayerName(const std::string& name) {
-    std::regex pattern("^[a-zA-Z0-9]{1,16}$");
+    static const std::regex pattern("^[a-zA-Z0-9]{1,16}$");
     return std::regex_match(name, pattern);
 }
 
 void GameOverState::savePlayerScore(const std::string& name) const
 {
+    if (!isValidPlayerName(name)) return;
     std::ofstream outFile("HighsSores.txt", std::ios::app);
     if (outFile.is_open()) {
         outFile << name << " " << score << " " << minutes << " " << seconds << "\n";
@@ -30,10 +31,11 @@ void GameOverState::updateKeybinds(const float&) {
 
 void GameOverState::handleInput(sf::Event& event) {
     if (event.type == sf::Event::TextEntered) {
+        const bool wasEmpty=playerName.empty();
         if (event.text.unicode == '\b' && !playerName.empty()) {
             playerName.pop_back();
         }
-        else if (event.text.unicode != '\b') {
+        else if (event.text.unicode != '\b' && event.text.unicode < 128) {
             std::string tempName = playerName + static_cast<char>(event.text.unicode);
             if (isValidPlayerName(tempName)) {
                 this->playerName += static_cast<char>(event.text.unicode);
@@ -42,6 +44,7 @@ void GameOverState::handleInput(sf::Event& event) {
                 this->soundManager->getSound("Cancel").play();
             }
         }
+        if (wasEmpty!=playerName.empty()) quitButton->setLabel(playerName.empty() ? "Skip" : "Submit");
     }
 }
 

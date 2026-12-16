@@ -24,6 +24,7 @@ private:
     const sf::Font& font;
     int displayedHealth = -1;
     std::vector<sf::Sprite> healthSprites;
+    sf::VertexArray healthQuads{sf::Quads};
     std::array<sf::String,3> priceLabels;
     const sf::FloatRect waveButton{1026,586,252,65};
     const sf::FloatRect waveStatus{1026,658,252,42};
