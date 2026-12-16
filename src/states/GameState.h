@@ -23,10 +23,11 @@ private:
     sf::VertexArray arrows{sf::Triangles};
     sf::Text diagnostics;
     MenuUI difficulty, reroll, startButton, back;
-    sf::Text previewHint;
+    sf::String mapSource, routeLength;
     void regenerate(const MapGenerationConfig& config, const std::string& fallback = "assets/maps/map.txt");
     void begin();
-    void drawPreview(sf::RenderTarget& target) const;
+    void drawPreview(sf::RenderTarget& target);
+    void drawBattlefield(sf::RenderTarget& target);
     void buildOverlay();
 
 	std::unique_ptr<MenuUI> returnButton;

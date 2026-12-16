@@ -1,5 +1,5 @@
 #pragma once
-#include <SFML/Graphics.hpp>
+#include "ui/DesignSystem.h"
 
 void drawWoodPanel(sf::RenderTarget& out, const sf::Texture& texture, sf::FloatRect box, sf::Color border);
 
@@ -21,5 +21,11 @@ public:
     bool isPressed() const { return effect == Effect::Pressed; }
     bool isHovered() const { return effect == Effect::Hover; }
     void update(sf::Vector2f pos, bool down = sf::Mouse::isButtonPressed(sf::Mouse::Left));
+    void renderButton(const ui::Canvas& canvas, ui::Tone tone) const {
+        const auto state = effect == Effect::Disabled ? ui::State::Disabled :
+                           isPressed() ? ui::State::Pressed :
+                           isHovered() ? ui::State::Hover : ui::State::Normal;
+        canvas.button(area,text.getString(),tone,state);
+    }
     void render(sf::RenderTarget* target) const { target->draw(text); }
 };

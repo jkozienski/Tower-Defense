@@ -430,8 +430,15 @@ struct GameTests {
         click(700);
         CHECK(play.seed == 43 && !play.fromFile && play.level == Difficulty::Medium);
         checkStructures();
-        click(150);
+        click(450);
         CHECK(play.level == Difficulty::Hard && play.preview && !play.gameplayUI);
+        CHECK(play.seed == 43);
+        click(450);
+        CHECK(play.level == Difficulty::Easy && play.seed == 43);
+        click(450);
+        CHECK(play.level == Difficulty::Medium && play.seed == 43);
+        click(450);
+        CHECK(play.level == Difficulty::Hard && play.seed == 43);
         checkStructures();
         sf::Event key{};
         key.type = sf::Event::KeyReleased;
@@ -453,7 +460,7 @@ struct GameTests {
         }
         click(1000);
         click(700);
-        click(150);
+        click(450);
         CHECK(!play.preview && play.map.get() == map && play.seed == 43 && play.level == Difficulty::Hard);
         auto& ui = *play.gameplayUI;
         ui.mousePos = ui.waveIconSprite.getPosition() + sf::Vector2f(5,5);
@@ -2096,7 +2103,9 @@ struct GameTests {
             if (std::getenv("TD_GUI_CAPTURE"))
                 CHECK(target.getTexture().copyToImage().saveToFile(name+".png"));
         };
-        for (auto size : {sf::Vector2u(1024,768), sf::Vector2u(1920,1080), sf::Vector2u(1296,720)}) {
+        for (auto size : {sf::Vector2u(1024,768), sf::Vector2u(1920,1080),
+                          sf::Vector2u(2560,1440), sf::Vector2u(1296,720)}) {
+            if (size.x==2560 && sf::Texture::getMaximumSize()<2560) continue;
             CHECK(target.create(size.x,size.y));
             Display::fitView(target);
             game.applyTransition({Screen::Gameplay});
@@ -2107,11 +2116,11 @@ struct GameTests {
             const auto mapped = [&](sf::Vector2f p) {
                 return target.mapPixelToCoords(target.mapCoordsToPixel(p));
             };
-            CHECK(play.difficulty.contains(mapped({150,600})));
+            CHECK(play.difficulty.contains(mapped({450,600})));
             CHECK(play.reroll.contains(mapped({700,600})));
             CHECK(play.startButton.contains(mapped({1090,600})));
-            CHECK(play.back.contains(mapped({1100,670})));
-            CHECK(!play.startButton.contains(mapped({1100,670})));
+            CHECK(play.back.contains(mapped({200,600})));
+            CHECK(!play.startButton.contains(mapped({200,600})));
             capture("preview-"+std::to_string(size.x));
             play.reroll.update(mapped({700,600}),false);
             CHECK(play.reroll.isHovered());
@@ -2121,11 +2130,23 @@ struct GameTests {
             CHECK(!play.startButton.contains(mapped({1090,600})));
             sf::Event back{};
             back.type = sf::Event::MouseButtonPressed;
-            const auto pixel = game.window.mapCoordsToPixel(sf::Vector2f(sf::Vector2i(1100,670)));
+            const auto pixel = game.window.mapCoordsToPixel(sf::Vector2f(sf::Vector2i(200,600)));
             back.mouseButton = {sf::Mouse::Left,pixel.x,pixel.y};
             play.handleInput(back);
             CHECK(play.transition().screen == Screen::Menu);
             game.applyTransition(play.transition());
+            game.applyTransition({Screen::Gameplay});
+            auto& selected = dynamic_cast<GameState&>(*game.activeState);
+            const auto route = selected.map->waypoints();
+            const auto startPixel = game.window.mapCoordsToPixel({1000,610});
+            sf::Event startClick{};
+            startClick.type = sf::Event::MouseButtonPressed;
+            startClick.mouseButton = {sf::Mouse::Left,startPixel.x,startPixel.y};
+            selected.handleInput(startClick);
+            CHECK(!selected.preview && selected.map->waypoints()==route);
+            CHECK(!selected.waveManager->getWaveExists() && selected.towers.empty());
+            capture("construction-"+std::to_string(size.x));
+            game.applyTransition({Screen::Menu});
         }
         for (auto size : {sf::Vector2u(1024,768), sf::Vector2u(1920,1080), sf::Vector2u(1296,720)}) {
             CHECK(target.create(size.x,size.y));

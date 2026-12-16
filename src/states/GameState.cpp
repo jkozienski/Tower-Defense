@@ -1,5 +1,6 @@
 #include "states/GameState.h"
 #include "resources/SpriteBatch.h"
+#include "ui/MenuFrame.h"
 #include <charconv>
 #include <cstdlib>
 #include <random>
@@ -15,11 +16,11 @@ const sf::FloatRect battlefield(39,39,1218,479);
 GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio,
                      meta::Profile& account, std::filesystem::path settings)
     : State(renderWindow, texturesIn, audio), progression(account),
-      difficulty(font,{20,572,508,68},"",32),
-      reroll(font,{548,572,390,68},"Reroll Map",36),
-      startButton(font,{965,572,300,68},"Start",44,sf::Color::Yellow),
-      back(font,{1005,642,220,44},"Return",32),
-      previewHint("",font,18), upgradeUI(*texturesIn), preferences(std::move(settings)),
+      difficulty(font,{332,564,288,84},"",17),
+      reroll(font,{636,564,246,84},"Reroll Map",17),
+      startButton(font,{898,564,276,84},"Start Game",17),
+      back(font,{102,564,214,84},"Return",17),
+      upgradeUI(*texturesIn), preferences(std::move(settings)),
       menu(font,{52,0,124,44},"Menu",26,sf::Color::Yellow),
       resume(font,{394,226,508,60},"Resume",34,sf::Color::White),
       numbers(font,{354,302,588,60},"",28,sf::Color::White),
@@ -32,8 +33,6 @@ GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn,
     if (std::ifstream(preferences) >> enabled && (enabled == 0 || enabled == 1))
         damageText.setEnabled(enabled != 0);
     updateLabels();
-    previewHint.setPosition(42,652);
-    previewHint.setFillColor(sf::Color::Black);
     prepareBackground("GameStateBG");
 
 	this->returnButton = std::make_unique<MenuUI>(font, sf::FloatRect(0,0,48,48), "X", 42);
@@ -168,22 +167,14 @@ void GameState::render(sf::RenderTarget* target)
 	}
 
 
-	target->draw(background);
-	if (!preview) returnButton->render(target);
-    if (map) {
-        map->render(target);
-        if (preview || !gameplayUI->placing()) drawDecorations(*target);
-        target->draw(cave);
-        target->draw(gate);
-    }
-    if (debug && map) {
-        target->draw(arrows);
-        target->draw(diagnostics);
-    }
     if (preview) {
         drawPreview(*target);
         return;
     }
+    target->draw(background);
+    returnButton->render(target);
+    drawBattlefield(*target);
+    if (debug && map) target->draw(diagnostics);
 
     gameplayUI->drawTraps(*target);
     for (std::size_t i=0; i<towers.size(); ++i)
@@ -291,7 +282,6 @@ void GameState::regenerate(const MapGenerationConfig& config, const std::string&
             std::cerr << error.what() << '\n';
             map.reset();
             startButton.setEnabled(false);
-            previewHint.setString("Map unavailable. Reroll or return to menu.");
             return;
         }
     } else {
@@ -300,7 +290,8 @@ void GameState::regenerate(const MapGenerationConfig& config, const std::string&
     positionStructures();
     buildDecorations();
     startButton.setEnabled(true);
-    previewHint.setString("F3  -  Route and seed");
+    mapSource = fromFile ? "map.txt" : "Seed " + std::to_string(seed);
+    routeLength = std::to_string(map->getPathDistance()) + " steps";
     buildOverlay();
 }
 
@@ -422,13 +413,48 @@ void GameState::handleInput(sf::Event& e) {
     soundManager->getSound("ButtonClick").play();
 }
 
-void GameState::drawPreview(sf::RenderTarget& target) const {
-    // GameStateBG already includes the wooden HUD panel.
-    difficulty.render(&target);
-    reroll.render(&target);
-    startButton.render(&target);
-    back.render(&target);
-    target.draw(previewHint);
+void GameState::drawBattlefield(sf::RenderTarget& target) {
+    if (!map) return;
+    map->render(&target);
+    if (preview || !gameplayUI->placing()) drawDecorations(target);
+    target.draw(cave);
+    target.draw(gate);
+    if (debug) target.draw(arrows);
+}
+
+void GameState::drawPreview(sf::RenderTarget& target) {
+    ui::Canvas c(target,textureManager->getUIAtlas(),font);
+    ui::menuFrame(target,c,"Map Selection","map");
+    if (map) {
+        // Keep the fitted viewport (including letterboxing) and scale both axes equally.
+        const auto original = target.getView();
+        auto miniature = original;
+        constexpr float scale = 0.8f;
+        const sf::Vector2f center{battlefield.left+battlefield.width/2,
+                                  battlefield.top+battlefield.height/2};
+        miniature.setSize(original.getSize()/scale);
+        miniature.setCenter(center+(original.getCenter()-sf::Vector2f(648,306))/scale);
+        target.setView(miniature);
+        drawBattlefield(target);
+        target.setView(original);
+
+        c.icon({Sheet::General,"check"},{138,509,44,44});
+        c.text({184,509,168,44},"Selected",ui::theme::body,ui::theme::good);
+        c.icon({Sheet::General,"dice"},{366,509,44,44});
+        c.text({414,509,302,44},mapSource,ui::theme::body,ui::theme::gold,true);
+        c.icon({Sheet::General,"flag"},{722,509,44,44});
+        c.text({770,509,154,44},routeLength,ui::theme::body,ui::theme::paper,true);
+        c.text({938,509,226,44},debug ? "F3  Hide route" : "F3  Show route",
+               ui::theme::body,debug ? ui::theme::gold : ui::theme::paper);
+    } else {
+        c.icon({Sheet::General,"warning"},{600,200,96,96});
+        c.text({180,310,936,52},"Map unavailable",ui::theme::heading,ui::theme::bad);
+        c.text({180,368,936,40},"Reroll or return to menu.");
+    }
+    back.renderButton(c,ui::Tone::Wood);
+    difficulty.renderButton(c,ui::Tone::Wood);
+    reroll.renderButton(c,ui::Tone::Wood);
+    startButton.renderButton(c,ui::Tone::Gold);
 }
 
 void GameState::buildOverlay() {
