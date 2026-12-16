@@ -7,6 +7,8 @@
 
 namespace {
 const char* levels[] = {"Easy","Medium","Hard"};
+// Interior of the existing GameStateBG frame, in logical view coordinates.
+const sf::FloatRect battlefield(39,39,1218,479);
 }
 
 GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio,
@@ -210,7 +212,7 @@ void GameState::regenerate(const MapGenerationConfig& config, const std::string&
     if (fromFile) {
         std::cerr << "Generation failed for seed " << seed << ", loading " << fallback << '\n';
         try {
-            map = std::make_unique<Map>(fallback,48.f,48.f,textureManager);
+            map = std::make_unique<Map>(fallback,48.f,48.f,textureManager,battlefield);
             if (map->getSize() != sf::Vector2i(28,15)) throw std::runtime_error("Expected 28 x 15 map");
         } catch (const std::runtime_error& error) {
             std::cerr << error.what() << '\n';
@@ -220,7 +222,7 @@ void GameState::regenerate(const MapGenerationConfig& config, const std::string&
             return;
         }
     } else {
-        map = std::make_unique<Map>(std::move(*route),48.f,48.f,textureManager);
+        map = std::make_unique<Map>(std::move(*route),48.f,48.f,textureManager,battlefield);
     }
     startButton.setEnabled(true);
     previewHint.setString("F3  -  Route and seed");

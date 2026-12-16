@@ -207,6 +207,63 @@ struct GameTests {
         }
     }
 
+    void terrain() {
+        sf::RenderTexture target;
+        const auto render = [&](const Map& map) {
+            target.clear(sf::Color::Transparent);
+            map.render(&target);
+            target.display();
+            return target.getTexture().copyToImage();
+        };
+
+        // At native atlas resolution, verify both ends, straights and all four bends.
+        std::istringstream input("XTT..\n..T..\n.TT..\n.T...\n.TTTE\n");
+        const auto route = MapGenerator::read(input);
+        const std::vector<int> masks{2,10,12,5,9,6,5,3,10,10,8};
+        CHECK(route.cells.size() == masks.size());
+        CHECK(target.create(640,640));
+        const auto actual = render(Map(route,128,128,&game.textureManager));
+        const auto& atlas = game.textureManager.getWorldAtlas().terrain;
+        const auto source = atlas.texture().copyToImage();
+        for (std::size_t i = 0; i < masks.size(); ++i) {
+            const auto cell = route.cells[i];
+            const auto matches = [&](const std::string& prefix) {
+                const auto rect = atlas.at(prefix + std::to_string(masks[i])).rect;
+                for (int y = 0; y < 128; ++y) {
+                    const auto* row = actual.getPixelsPtr() + 4*((cell.y*128+y)*640 + cell.x*128);
+                    const auto* expected = source.getPixelsPtr() + 4*((rect.top+y)*source.getSize().x + rect.left);
+                    if (std::memcmp(row,expected,128*4) != 0) return false;
+                }
+                return true;
+            };
+            CHECK(matches("roadA") || matches("roadB"));
+        }
+
+        // The frame must clip only the drawing, including partially visible edge cells.
+        CHECK(target.create(1296,720));
+        game.applyTransition({Screen::Gameplay});
+        auto& play = dynamic_cast<GameState&>(*game.activeState);
+        const auto config = MapGenerationConfig::preset(Difficulty::Medium,43);
+        const auto generated = MapGenerator::generate(config);
+        CHECK(generated);
+        const Map full(*generated,48,48,&game.textureManager);
+        const auto reference = render(full);
+        play.regenerate(config);
+        CHECK(!play.fromFile && play.map);
+        CHECK(play.map->getGrid() == generated->grid);
+        CHECK(play.map->waypoints() == full.waypoints());
+        CHECK(play.map->cumulativeDistances() == full.cumulativeDistances());
+        const auto clipped = render(*play.map);
+        for (unsigned y = 0; y < 720; ++y) {
+            for (unsigned x = 0; x < 1296; ++x) {
+                if (x >= 39 && x < 1257 && y >= 39 && y < 518) {
+                    CHECK(clipped.getPixel(x,y).a == 255);
+                    CHECK(clipped.getPixel(x,y) == reference.getPixel(x,y));
+                } else CHECK(clipped.getPixel(x,y).a == 0);
+            }
+        }
+    }
+
     void routes() {
         for (int level = 0; level < 3; ++level) {
             double total = 0, slowest = 0;
@@ -1852,6 +1909,7 @@ int main(int argc, char** argv) try {
     else if (scenario == "simulate-long") tests.simulate(true,true);
     else if (scenario == "upgrades") tests.upgradesTest();
     else if (scenario == "gui") tests.gui();
+    else if (scenario == "terrain") tests.terrain();
     else if (scenario == "routes") tests.routes();
     else if (scenario == "progression") tests.progression();
     else if (scenario == "waves") tests.waves();

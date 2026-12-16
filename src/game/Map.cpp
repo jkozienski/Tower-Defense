@@ -1,3 +1,4 @@
+#include <random>
 #include <stdexcept>
 #include "game/Map.h"
 
@@ -7,25 +8,71 @@ Route loadRoute(const std::string& filename) {
     if (!input) throw std::runtime_error("Cannot open map: " + filename);
     return MapGenerator::read(input);
 }
+
+bool road(char tile) {
+    return tile == 'T' || tile == 'X' || tile == 'E';
 }
 
-Map::Map(const std::string& filename, float tw, float th, TextureManager* textures)
-    : Map(loadRoute(filename),tw,th,textures) {}
+// Atlas masks use the low four bits in clockwise order, starting at north.
+int roadMask(const Map& map, float x, float y) {
+    return (road(map.getTile(x,y-1)) ? 1 : 0) |
+           (road(map.getTile(x+1,y)) ? 2 : 0) |
+           (road(map.getTile(x,y+1)) ? 4 : 0) |
+           (road(map.getTile(x-1,y)) ? 8 : 0);
+}
 
-Map::Map(Route route, float tw, float th, TextureManager* textures)
-    : grid(std::move(route.grid)), pathTexture(textures->getTexture("PathTile")), widthTile(tw), heightTile(th) {
-    if (tw <= 0 || th <= 0 || route.cells.size() < 2) throw std::runtime_error("Invalid map");
+void appendTile(sf::VertexArray& mesh, sf::FloatRect cell, sf::FloatRect visible, sf::IntRect rect) {
+    // At 128 -> 48, some pixel centers land exactly between texels. Inset the
+    // source slightly so clipping a quad cannot change nearest-neighbor ties.
+    constexpr float inset = 0.125f;
+    const auto vertex = [&](float x, float y) {
+        const float u = float(rect.left) + inset + (x-cell.left)/cell.width * (float(rect.width)-2*inset);
+        const float v = float(rect.top) + inset + (y-cell.top)/cell.height * (float(rect.height)-2*inset);
+        mesh.append(sf::Vertex({x,y},{u,v}));
+    };
+    const float right = visible.left + visible.width, bottom = visible.top + visible.height;
+    vertex(visible.left, visible.top);
+    vertex(right, visible.top);
+    vertex(right, bottom);
+    vertex(visible.left, bottom);
+}
+}
+
+Map::Map(const std::string& filename, float tw, float th, TextureManager* textures,
+         std::optional<sf::FloatRect> field)
+    : Map(loadRoute(filename),tw,th,textures,field) {}
+
+Map::Map(Route route, float tw, float th, TextureManager* textures, std::optional<sf::FloatRect> field)
+    : grid(std::move(route.grid)), terrainAtlas(textures->getWorldAtlas().terrain), widthTile(tw), heightTile(th) {
+    if (tw <= 0 || th <= 0 || grid.empty() || route.cells.size() < 2) throw std::runtime_error("Invalid map");
+    const auto size = getSize();
     pathDistance = static_cast<int>(route.cells.size()) - 1;
-    const sf::Vector2f size(pathTexture.getSize());
+    std::uint32_t pattern = 0;
     for (auto cell : route.cells) {
         const auto center = getTilePosition(static_cast<float>(cell.x),static_cast<float>(cell.y));
         distances.push_back(points.empty() ? 0.0 : distances.back() + (points.back().x == center.x ? th : tw));
         points.push_back(center);
-        float x = center.x - tw/2, y = center.y - th/2;
-        path.append(sf::Vertex({x,y},{0,0}));
-        path.append(sf::Vertex({x+tw,y},{size.x,0}));
-        path.append(sf::Vertex({x+tw,y+th},size));
-        path.append(sf::Vertex({x,y+th},{0,size.y}));
+        pattern = pattern * 31u + static_cast<unsigned>(cell.y * size.x + cell.x);
+    }
+
+    // Identical routes always have identical scenery. Never consume gameplay RNG.
+    std::minstd_rand variation(pattern);
+    for (int y = 0; y < size.y; ++y) {
+        for (int x = 0; x < size.x; ++x) {
+            const auto roll = variation();
+            const sf::FloatRect cell(float(x)*tw, float(y)*th, tw, th);
+            auto visible = cell;
+            if (field && !cell.intersects(*field,visible)) continue;
+            std::string name;
+            if (road(grid[y][x])) {
+                name = (roll % 2 ? "roadA" : "roadB") + std::to_string(roadMask(*this,float(x),float(y)));
+            } else {
+                // Keep flower and pebble patches sparse on buildable ground.
+                const auto variant = roll % 32;
+                name = "grass" + std::to_string(variant < 4 ? variant + 4 : variant % 4);
+            }
+            appendTile(terrain, cell, visible, terrainAtlas.at(name).rect);
+        }
     }
 }
 
@@ -86,5 +133,5 @@ sf::Vector2f Map::getTilePosition(float x, float y) const
 }
 
 void Map::render(sf::RenderTarget* target) const {
-    target->draw(path, &pathTexture);
+    target->draw(terrain, &terrainAtlas.texture());
 }
