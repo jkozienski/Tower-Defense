@@ -53,7 +53,7 @@ private:
     sf::Clock pauseClock;
     sf::Time pausedTime;
     std::filesystem::path preferences;
-    MenuUI menu, resume, numbers, quieter, volume, louder, leave, title;
+    MenuUI menu, resume, numbers, quieter, louder, leave;
     void updateLabels();
     void unpause();
     void pauseClick(sf::Vector2f pos);

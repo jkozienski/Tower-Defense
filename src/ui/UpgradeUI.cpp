@@ -139,12 +139,20 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
     const float x = cursor.x < 648 ? 956.f : 340.f;
     if (globals && !draft.active()) {
         const auto& g = player.globals();
-        drawWoodPanel(out,assets.getTexture("GameStateBG"),{x-270,124,540,270},gold);
-        label(out,"Global upgrades",x,168,26,gold);
-        label(out,"HP  "+std::to_string(player.getHealth())+" / "+std::to_string(player.getMaxHP())+
-              "   Max +"+std::to_string(player.getMaxHP()-player.getStartingHP()),x,226,20);
-        label(out,"Build cost  -"+std::to_string(g[Discount])+"%",x,281,20);
-        label(out,"Wave income  +"+std::to_string(g[Income])+"%",x,336,20);
+        ui::Canvas c(out,assets.getUIAtlas(),font);
+        c.panel({x-270,124,540,270});
+        c.icon({Sheet::Decor,"banner"},{x-260,99,520,66});
+        c.text({x-182,109,364,44},"Global upgrades",20,gold);
+        const auto row = [&](float y,ui::Icon icon,const char* name,const std::string& value) {
+            c.panel({x-246,y,492,60},11);
+            c.icon(icon,{x-230,y+10,40,40});
+            c.text({x-176,y+8,177,44},name,16,ui::theme::paper,true);
+            c.text({x+6,y+8,226,44},value,16,ui::theme::good);
+        };
+        row(176,{Sheet::General,"heart"},"Health",std::to_string(player.getHealth())+"/"+
+            std::to_string(player.getMaxHP())+" (+"+std::to_string(player.getMaxHP()-player.getStartingHP())+")");
+        row(244,{Sheet::Combat,"discount"},"Build cost","-"+std::to_string(g[Discount])+"%");
+        row(312,{Sheet::Progression,"income"},"Wave income","+"+std::to_string(g[Income])+"%");
         return;
     }
     if (!draft.active() && inspected && *inspected < towers.size()) {

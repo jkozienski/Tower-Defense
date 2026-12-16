@@ -1,8 +1,6 @@
 #pragma once
 #include "ui/DesignSystem.h"
 
-void drawWoodPanel(sf::RenderTarget& out, const sf::Texture& texture, sf::FloatRect box, sf::Color border);
-
 class MenuUI {
     enum class Effect { Normal, Hover, Pressed, Disabled };
     Effect effect = Effect::Normal;

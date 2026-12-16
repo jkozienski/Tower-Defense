@@ -27,7 +27,7 @@ void Game::applyTransition(Transition transition) {
         break;
     case Screen::GameOver:
         activeState = std::make_unique<GameOverState>(&window, &textureManager, &soundManager,
-            transition.score, transition.minutes, transition.seconds, transition.crystals);
+            transition.score, transition.minutes, transition.seconds, transition.crystals, transition.wave);
         break;
     case Screen::Exit:
         window.close();
@@ -38,9 +38,7 @@ void Game::applyTransition(Transition transition) {
 
 void Game::initTextures()
 {
-    textureManager.loadTexture("GameStateBG", "assets/textures/backgrounds/BGGameState2.png");
     textureManager.loadTexture("MainMenuBG", "assets/textures/backgrounds/Menu.png");
-    textureManager.loadTexture("GameOver", "assets/textures/backgrounds/GameOver.png");
 
 
     textureManager.loadTexture("HPfull", "assets/textures/ui/HPfull.png");

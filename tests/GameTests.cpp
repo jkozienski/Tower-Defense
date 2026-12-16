@@ -716,7 +716,7 @@ struct GameTests {
         }
         CHECK(second.completedWaves()==9 && second.crystalsEarned()==1);
         game.applyTransition({Screen::GameOver,0,0,0,second.crystalsEarned()});
-        CHECK(dynamic_cast<GameOverState&>(*game.activeState).crystalsText.getString()=="Crystal Points earned  +1 CP");
+        CHECK(dynamic_cast<GameOverState&>(*game.activeState).earnedCP==1);
         CHECK(account.balance==10 && account.earned==10 && account.highestWave()==15);
         CHECK(account.best[0]==0 && account.best[2]==0);
     }
@@ -2433,9 +2433,19 @@ struct GameTests {
         capture("leaderboard");
         board.rows.clear();
         capture("leaderboard-empty");
-        game.applyTransition({Screen::GameOver, 100, 2, 30});
+        game.applyTransition({Screen::GameOver, 100, 2, 30, 6, 15});
         CHECK(dynamic_cast<GameOverState&>(*game.activeState).quitButton->contains({650,550}));
+        auto& result=dynamic_cast<GameOverState&>(*game.activeState);
+        CHECK(result.wave==15 && result.earnedCP==6);
         capture("game-over");
+        sf::Event typed{};
+        typed.type=sf::Event::TextEntered;
+        for (char ch : std::string("EmberKnight12345!6")) {
+            typed.text.unicode=ch;
+            result.handleInput(typed);
+        }
+        CHECK(result.playerName=="EmberKnight12345");
+        capture("game-over-name");
         auto& run = start();
         CHECK(run.menu.contains({24,24}));
         sf::Event escape{};

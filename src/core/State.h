@@ -24,6 +24,7 @@ struct Transition {
     int minutes = 0;
     int seconds = 0;
     std::uint64_t crystals = 0;
+    int wave = 0;
 };
 
 class State

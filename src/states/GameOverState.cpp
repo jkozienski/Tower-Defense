@@ -1,45 +1,11 @@
 #include <fstream>
+#include "ui/MenuFrame.h"
 #include "states/GameOverState.h"
 
-GameOverState::GameOverState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio, int finalScore, int elapsedMinutes, int elapsedSeconds, std::uint64_t crystals)
-    : State(renderWindow, texturesIn, audio) {
-    const sf::Vector2f viewport(window->getView().getSize());
-
-    prepareBackground("GameOver");
-    score = finalScore;
-    crystalsText = sf::Text("Crystal Points earned  +"+std::to_string(crystals)+" CP",font,24);
-    crystalsText.setFillColor({124,238,255});
-    crystalsText.setOutlineThickness(3);
-    crystalsText.setOutlineColor({42,23,20});
-    crystalsText.setPosition((viewport.x-crystalsText.getLocalBounds().width)/2,185);
-
-    gameOverText.setFont(font);
-    gameOverText.setString("Game Over!");
-    gameOverText.setCharacterSize(80);
-    gameOverText.setPosition(viewport.x / 2 - gameOverText.getLocalBounds().width / 2, viewport.y / 3);
-
-    namePromptText.setFont(font);
-    namePromptText.setString("Enter your name:");
-    namePromptText.setCharacterSize(24);
-    namePromptText.setFillColor(sf::Color::Black);
-    namePromptText.setPosition(viewport.x / 2 - namePromptText.getLocalBounds().width / 2, viewport.y / 2);
-
-    playerNameText.setFont(font);
-    playerNameText.setCharacterSize(24);
-    playerNameText.setFillColor(sf::Color::Black);
-    playerNameText.setPosition(viewport.x / 2, viewport.y / 2 + 30);
-
-    quitButton = std::make_unique<MenuUI>(font, sf::FloatRect(498,520,300,64), "Submit");
-
-    this->durationText.setFont(this->font);
-    this->durationText.setCharacterSize(40);
-    this->durationText.setFillColor(sf::Color::Black);
-    this->durationText.setPosition(viewport.x / 2, viewport.y * 0.61f);
-    this->minutes = elapsedMinutes;
-    this->seconds = elapsedSeconds;
-    this->durationText.setString("Time: " + std::to_string(this->minutes) + "m " + std::to_string(this->seconds) + "s");
-    durationText.setOrigin(durationText.getLocalBounds().width/2,0);
-
+GameOverState::GameOverState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio, int finalScore, int elapsedMinutes, int elapsedSeconds, std::uint64_t crystals, int reachedWave)
+    : State(renderWindow, texturesIn, audio), score(finalScore), wave(reachedWave),
+      earnedCP(crystals), minutes(elapsedMinutes), seconds(elapsedSeconds) {
+    quitButton = std::make_unique<MenuUI>(font, sf::FloatRect(498,520,300,64), "Submit",18);
 }
 
 GameOverState::~GameOverState() = default;
@@ -90,20 +56,27 @@ void GameOverState::update(const float&) {
         next = {Screen::Menu};
 
     }
-    this->playerNameText.setString(playerName);
-    playerNameText.setOrigin(playerNameText.getLocalBounds().width/2,0);
 }
 
 void GameOverState::render(sf::RenderTarget* target) {
-    if (!target) {
-        target = this->window;
-    }
-    target->draw(this->background);
-    target->draw(gameOverText);
-    target->draw(crystalsText);
-    target->draw(namePromptText);
-    target->draw(playerNameText);
-    quitButton->render(target);
-    target->draw(this->durationText);
-
+    auto& out=target ? *target : *window;
+    ui::Canvas c(out,textureManager->getUIAtlas(),font);
+    ui::menuFrame(out,c,"Game Over","skull");
+    const auto stat = [&](float x,const char* icon,const char* label,const std::string& value,
+                          sf::Color color=ui::theme::paper) {
+        c.panel({x,146,238,152},11);
+        c.icon({Sheet::General,icon},{x+96,159,46,46});
+        c.text({x+10,207,218,30},label,15,ui::theme::gold);
+        c.text({x+10,240,218,42},value,24,color);
+    };
+    stat(148,"flag","Wave",std::to_string(wave));
+    stat(402,"trophy","Score",std::to_string(score));
+    stat(656,"clock","Time",std::to_string(minutes)+(seconds<10 ? ":0" : ":")+std::to_string(seconds));
+    stat(910,"crystal","Earned","+"+std::to_string(earnedCP)+" CP",{119,236,255});
+    c.divider({213,318,870,12});
+    c.text({348,349,600,42},"Enter your name",21,ui::theme::gold);
+    c.panel({368,401,560,66},11);
+    c.text({385,409,526,50},playerName.empty() ? "_" : playerName,22);
+    c.text({348,472,600,34},"1-16 letters or digits",15,ui::theme::muted);
+    quitButton->renderButton(c,ui::Tone::Green);
 }

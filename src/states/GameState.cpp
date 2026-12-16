@@ -9,7 +9,6 @@
 
 namespace {
 const char* levels[] = {"Easy","Medium","Hard"};
-// Interior of the existing GameStateBG frame, in logical view coordinates.
 const sf::FloatRect battlefield(39,39,1218,479);
 }
 
@@ -25,10 +24,8 @@ GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn,
       resume(font,{394,226,508,60},"Resume",34,sf::Color::White),
       numbers(font,{354,302,588,60},"",28,sf::Color::White),
       quieter(font,{422,378,62,60},"-",38,sf::Color::Yellow),
-      volume(font,{484,378,328,60},"",28,sf::Color::White),
       louder(font,{812,378,62,60},"+",38,sf::Color::Yellow),
-      leave(font,{354,454,588,60},"Return to Main Menu",28,sf::Color::White),
-      title(font,{390,136,516,70},"Paused",46,sf::Color::Yellow) {
+      leave(font,{354,454,588,60},"Return to Main Menu",28,sf::Color::White) {
     int enabled = 1;
     if (std::ifstream(preferences) >> enabled && (enabled == 0 || enabled == 1))
         damageText.setEnabled(enabled != 0);
@@ -141,7 +138,7 @@ void GameState::update(const float& dt)
 		this->soundManager->getMusic("GameoverTheme").play();
 		this->soundManager->getMusic("GameoverTheme").setLoop(1);
 
-		next = {Screen::GameOver, player->getScore(), elapsedSeconds / 60, elapsedSeconds % 60, waveManager->crystalsEarned()};
+		next = {Screen::GameOver, player->getScore(), elapsedSeconds / 60, elapsedSeconds % 60, waveManager->crystalsEarned(), waveManager->getWaveNumber()};
 	}
 
 }
@@ -322,7 +319,6 @@ void GameState::begin() {
 
 void GameState::updateLabels() {
     numbers.setLabel(damageText.enabled() ? "Damage Numbers: ON" : "Damage Numbers: OFF");
-    volume.setLabel("Audio " + std::to_string(std::lround(soundManager->getSound("Cancel").getVolume())) + "%");
 }
 
 void GameState::pauseGame() {
@@ -360,17 +356,24 @@ void GameState::renderPause(sf::RenderTarget& target) const {
     sf::RectangleShape shade({1296,720});
     shade.setFillColor({12,8,6,158});
     target.draw(shade);
-    drawWoodPanel(target,textureManager->getTexture("GameStateBG"),{322,108,652,448},{255,210,65});
-    sf::RectangleShape row({596,60});
-    row.setFillColor({46,25,18,215});
-    for (int i=0; i<4; ++i) {
-        row.setPosition(350,226+76.f*static_cast<float>(i));
-        target.draw(row);
-    }
-    MenuUI earned(font,{374,197,548,25},"Run  +"+std::to_string(waveManager->crystalsEarned())+" CP",16,{119,236,255});
-    earned.render(&target);
-    for (auto* control : {&title,&resume,&numbers,&quieter,&volume,&louder,&leave})
-        control->render(&target);
+    ui::Canvas c(target,textureManager->getUIAtlas(),font);
+    c.panel({310,106,676,454});
+    c.icon({Sheet::Decor,"banner"},{302,70,692,82});
+    c.text({452,84,392,54},"Paused",34,ui::theme::gold);
+    for (float x : {405.f,849.f})
+        c.icon({Sheet::General,"pause"},{x,90,42,42});
+    c.icon({Sheet::General,"flag"},{437,166,36,36});
+    c.text({476,164,154,40},"Wave "+std::to_string(waveManager->getWaveNumber()),18);
+    c.icon({Sheet::General,"crystal"},{665,166,36,36});
+    c.text({704,164,158,40},"+"+std::to_string(waveManager->crystalsEarned())+" CP",18,{119,236,255});
+    resume.renderButton(c,ui::Tone::Green);
+    numbers.renderButton(c,ui::Tone::Wood);
+    quieter.renderButton(c,ui::Tone::Gold);
+    louder.renderButton(c,ui::Tone::Gold);
+    const auto audio=std::lround(soundManager->getSound("Cancel").getVolume());
+    c.icon({Sheet::General,audio ? "sound" : "mute"},{521,389,38,38});
+    c.text({560,384,215,48},"Audio "+std::to_string(audio)+"%",18);
+    leave.renderButton(c,ui::Tone::Red);
 }
 
 void GameState::handleInput(sf::Event& e) {

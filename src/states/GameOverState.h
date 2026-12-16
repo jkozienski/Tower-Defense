@@ -8,18 +8,15 @@ class GameOverState : public State {
 private:
     std::unique_ptr<MenuUI> quitButton;
     int score;
-    sf::Text gameOverText;
-    sf::Text namePromptText;
-    sf::Text playerNameText;
-    sf::Text durationText, crystalsText;
-
+    int wave;
+    std::uint64_t earnedCP;
     std::string playerName;
     int minutes;
     int seconds;
     bool isValidPlayerName(const std::string& name);
     void savePlayerScore(const std::string& name) const;
 public:
-    GameOverState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio, int finalScore, int elapsedMinutes, int elapsedSeconds, std::uint64_t crystals = 0);
+    GameOverState(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio, int finalScore, int elapsedMinutes, int elapsedSeconds, std::uint64_t crystals = 0, int reachedWave = 0);
     virtual ~GameOverState();
 
     void updateKeybinds(const float& dt) override;
