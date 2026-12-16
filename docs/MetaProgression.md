@@ -4,6 +4,17 @@ The game loads progression.dat beside display.cfg, normally in the working
 directory. Start the game from the same directory to reuse a profile.
 Tests pass an empty settings path and never touch player profiles.
 
+## Power Ups screen
+
+Click a tab or press 1 (Offense), 2 (Defense), 3 (Economy) or 4 (Elements).
+Escape cancels a pending reset or returns to the menu. While the reset
+dialog is open, category shortcuts are disabled.
+
+Off means no levels purchased. Active means a permanent passive bonus is
+enabled. Elements shows Owned because the bonus requires an infusion
+during the run. The purchase button shows the full price and, when funds
+are insufficient, how many more CP are needed.
+
 ## Rules
 
 A run starts when the preview is accepted. At wave w, n = floor(w / 5).

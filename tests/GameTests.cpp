@@ -2320,6 +2320,13 @@ struct GameTests {
         clickPower(1040,195);
         clickPower(1040,290);
         CHECK(profile.balance==26 && profile.levels.values[0]==2);
+        const auto powerTab = [&](sf::Keyboard::Key code) {
+            sf::Event event{};
+            event.type=sf::Event::KeyPressed;
+            event.key.code=code;
+            game.activeState->handleInput(event);
+        };
+        powerTab(sf::Keyboard::Num1);
         capture("power-ups");
         captureUpgradeScreen("meta-offense");
         const auto levels = profile.levels;
@@ -2337,11 +2344,12 @@ struct GameTests {
         capture("meta-defense");
         clickPower(780,130);
         capture("meta-economy");
-        clickPower(1050,130);
+        powerTab(sf::Keyboard::Num4);
         clickPower(1040,195);
         CHECK(profile.balance==25 && profile.levels.bonus(meta::Power::Element)==3);
         capture("power-elements");
         clickPower(1020,650);
+        powerTab(sf::Keyboard::Num2);
         capture("power-confirm");
         captureUpgradeScreen("meta-reset");
         clickPower(1040,195);
@@ -2355,6 +2363,20 @@ struct GameTests {
         clickPower(1020,650);
         clickPower(520,408);
         CHECK(profile.balance==25);
+        clickPower(1020,650);
+        clickPower(800,408);
+        CHECK(profile.balance==30 && profile.levels.invested()==0);
+        clickPower(1040,195);
+        CHECK(profile.levels.bonus(meta::Power::Element)==3);
+        powerTab(sf::Keyboard::Num2);
+        clickPower(1040,195);
+        CHECK(profile.levels.bonus(meta::Power::Health)==1);
+        powerTab(sf::Keyboard::Num3);
+        clickPower(1040,195);
+        CHECK(profile.levels.bonus(meta::Power::Gold)==10);
+        powerTab(sf::Keyboard::Num1);
+        clickPower(1040,195);
+        CHECK(profile.levels.bonus(meta::Power::Damage)==2);
         clickPower(1020,650);
         clickPower(800,408);
         CHECK(profile.balance==30 && profile.levels.invested()==0);
@@ -2464,7 +2486,11 @@ int main(int argc, char** argv) try {
         testPlayer();
         return 0;
     }
+    // Mute the test process before Game starts its menu music. Individual
+    // sound and music volumes remain available for the settings tests.
+    sf::Listener::setGlobalVolume(0.f);
     GameTests tests;
+    CHECK(sf::Listener::getGlobalVolume()==0.f);
     if (scenario == "ui_atlas") tests.uiAtlas();
     else if (scenario == "display") tests.displayTest();
     else if (scenario == "simulate") tests.simulate();
@@ -2482,6 +2508,7 @@ int main(int argc, char** argv) try {
     else if (scenario == "scores") tests.scores();
     else if (scenario == "lifecycle") tests.lifecycle();
     else throw std::invalid_argument("Unknown scenario");
+    CHECK(sf::Listener::getGlobalVolume()==0.f);
     return 0;
 } catch (const std::exception& error) {
     std::cerr << "GameTests.cpp " << error.what() << '\n';

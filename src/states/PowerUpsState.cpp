@@ -33,6 +33,11 @@ void PowerUpsState::handleInput(sf::Event& e) {
         else next={Screen::Menu};
         return;
     }
+    if (!confirming && e.type==sf::Event::KeyPressed &&
+        e.key.code>=sf::Keyboard::Num1 && e.key.code<=sf::Keyboard::Num4) {
+        tab=static_cast<meta::Tab>(e.key.code-sf::Keyboard::Num1);
+        return;
+    }
     if (e.type!=sf::Event::MouseButtonPressed || e.mouseButton.button!=sf::Mouse::Left) return;
     const auto point = window->mapPixelToCoords({e.mouseButton.x,e.mouseButton.y});
     if (confirming) {
@@ -63,7 +68,9 @@ void PowerUpsState::render(sf::RenderTarget* target) {
     for (int i=0; i<4; ++i) {
         const auto area=tabBox(i);
         c.tab(area,tabs[i],int(tab)==i ? ui::State::Selected : state(area));
-        c.icon({Sheet::Progression,emblems[i]},{area.left+12,area.top+7,38,38});
+        c.icon({Sheet::Progression,emblems[i]},{area.left+29,area.top+7,38,38});
+        c.text({area.left+218,area.top+12,32,28},std::to_string(i+1),14,
+               int(tab)==i ? ui::theme::gold : ui::theme::muted);
     }
     int row=0;
     for (std::size_t i=0; i<meta::powers.size(); ++i) {
@@ -95,14 +102,21 @@ void PowerUpsState::render(sf::RenderTarget* target) {
             const auto part=j<level ? "full" : preview ? "ready" : "empty";
             c.icon({Sheet::Progression,part},{505+32.f*float(j),y+41,27,27});
         }
+        if (level>0) {
+            c.text({824,y+41,84,27},tab==meta::Tab::Elements ? "Owned" : "Active",
+                   13,ui::theme::good);
+        } else {
+            c.text({824,y+41,84,27},"Off",13,ui::theme::muted);
+        }
         if (max) {
             c.icon({Sheet::Progression,"max"},buy);
             c.text(buy,"Max level",16,ui::theme::gold);
         } else {
             const auto cost=std::to_string(meta::cost(level))+" CP";
             const bool locked=!ready && (!profile.writable() || profile.balance>=meta::cost(level));
-            const auto action = ready ? "Upgrade  " : locked ? "Locked  " : "Need  ";
-            c.button(buy,action+cost,ui::Tone::Green,purchaseState);
+            const auto label = ready ? "Upgrade  "+cost : locked ? "Locked  "+cost :
+                cost+"  (Missing "+std::to_string(meta::cost(level)-profile.balance)+")";
+            c.button(buy,label,ui::Tone::Green,purchaseState);
         }
     }
     if (row<5) {
