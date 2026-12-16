@@ -43,9 +43,6 @@ void Game::initTextures()
     textureManager.loadTexture("HighScoresBG", "assets/textures/backgrounds/HighScoresBG.png");
     textureManager.loadTexture("GameOver", "assets/textures/backgrounds/GameOver.png");
 
-    textureManager.loadTexture("TankEasy", "assets/textures/enemies/Tank1.png");
-    textureManager.loadTexture("TankMedium", "assets/textures/enemies/Tank2.png");
-    textureManager.loadTexture("TankHard", "assets/textures/enemies/Tank3.png");
 
     textureManager.loadTexture("HPfull", "assets/textures/ui/HPfull.png");
     textureManager.loadTexture("HPhalf", "assets/textures/ui/HPhalf.png");

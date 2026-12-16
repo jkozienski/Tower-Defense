@@ -78,6 +78,7 @@ void GameState::simulateFrame(double seconds) {
     constexpr float step = static_cast<float>(balance::tick);
     while (accumulated + 1e-9 >= balance::tick && player->getHealth() > 0) {
         accumulated -= balance::tick;
+        damageText.updateEffects(step);
         waveManager->update(step);
         if (waveManager->choices()) {
             gameplayUI->pausePurchase();
@@ -189,6 +190,7 @@ void GameState::render(sf::RenderTarget* target)
     this->waveManager->render(target);
     for (const auto& tower : towers) tower->render(target);
     for (const auto& tower : towers) tower->drawEffects(*target);
+    damageText.drawEffects(*target,textureManager->getWorldAtlas());
 
     if (!draft->active()) gameplayUI->render(target);
     if (gameplayUI->placing()) gameplayUI->renderPlacement(*target);

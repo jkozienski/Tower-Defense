@@ -8,5 +8,4 @@ public:
 		int baseDamage, float initialSpeed, int initialCoins, int initialScore, Map* levelMap, TextureManager* texturesIn, Player* owner);
 
     void update(const float& dt) override;
-    void render(sf::RenderTarget* target) override;
 };

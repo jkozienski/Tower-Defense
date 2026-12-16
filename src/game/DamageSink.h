@@ -7,6 +7,7 @@ enum class DamageKind { Standard, Critical, Poison, Explosion, Structure, Burnin
 // Called synchronously on the simulation/render thread after applying damage.
 struct DamageSink {
     virtual ~DamageSink() = default;
+    virtual void detonate(sf::Vector2f, float) {}
     virtual void reaction(sf::Vector2f, Reaction) {}
     virtual void report(sf::Vector2f topCenter, int lostHundredths, DamageKind kind) = 0;
 };

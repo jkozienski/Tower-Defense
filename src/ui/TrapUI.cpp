@@ -44,37 +44,23 @@ std::string description(std::size_t id, const TrapField& field) {
 }
 
 void GameplayUI::initTrapIcons() {
-    // Twelve pixel designs, nearest-neighbour at the native 48 px tile size.
-    static constexpr const char* art[][12] = {
-        {"............","...######...","..#bbbbbb#..",".#bwwbbbbc#.",".#bbbbccbc#.",".#ccccccbc#.",".#bbcccccc#.",".#bbbcwwcc#.",".#bbbbbccc#.","..#cccccc#..","...######...","............"},
-        {"..##.##.##..",".#og#og#og#.",".#oo#oo#oo#.","############","#goooooooog#","############",".#oo#oo#oo#.","############","#goooooooog#","############",".#oo#oo#oo#.",".###.##.###."},
-        {"............","..#..#..#...","..w..w..w...",".#ws#ws#ws#.",".#ss#ss#ss#.","############","..#..#..#...",".#w##w##w##.",".#ws#ws#ws#.","#swsswsswss#","############","............"},
-        {"....##......","...#gg#..##.","....##..#l#.","..##.....#..",".#ll#..##...","..##..#gl#..","...#######..",".##llgggll#.","#ggggldddgg#","#dllgggggld#",".#dddddddd#.","..########.."},
-        {"............",".....##..g..","....#oo#g...",".##.####.##.","..##ssss##..",".#ss####ss#.",".#s#rrrr#s#.","##s#rggr#s##",".#s#rrrr#s#.",".#ss####ss#.","..########..","............"},
-        {".....##.....","....#ww#....","...#wbbw#...","..#wbbbcw#..",".#wbbbbccw#.","#wwwwwwwwww#","#cbbbwbbbcc#",".#cbbwbbcc#.",".#ccbwbbcc#.","..#ccwbcc#..","..#ccwcc#...","...#####...."}
+    const auto& world = textureManager->getWorldAtlas();
+    using enum TrapKind;
+    auto tile = [&](const char* name) {
+        auto sprite = world.traps.sprite(name);
+        sprite.setScale(.15625f,.15625f);
+        return sprite;
     };
-    for (std::size_t i=0; i<trapIcons.size(); ++i) {
-        sf::Image image;
-        image.create(48,48,sf::Color::Transparent);
-        for (unsigned y=0;y<48;++y) for (unsigned x=0;x<48;++x) {
-            sf::Color c;
-            switch (art[i][y/4][x/4]) {
-            case '#': c={39,26,28}; break;
-            case 'w': c={240,254,255}; break;
-            case 'b': c={88,204,255}; break;
-            case 'c': c={38,105,182}; break;
-            case 's': c={138,149,157}; break;
-            case 'g': c=gold; break;
-            case 'r': c={233,55,43}; break;
-            case 'l': c={171,244,52}; break;
-            case 'd': c={46,120,23}; break;
-            case 'o': c={184,102,45}; break;
-            default: continue;
-            }
-            image.setPixel(x,y,c);
-        }
-        if (!trapIcons[i].loadFromImage(image)) throw std::runtime_error("Trap texture unavailable");
-    }
+    auto fence = world.environment.sprite("fence");
+    fence.setScale(.2f,.2f);
+    fence.setOrigin(fence.getOrigin()-sf::Vector2f(0,55));
+    // TrapKind order. Green metal distinguishes venom from physical spikes.
+    trapIcons = {tile("bear_open"),fence,tile("spike_down"),tile("spike_cool"),tile("fire_off"),tile("frost_off")};
+    trapActive = {tile("bear_trigger"),fence,tile("spike_up"),tile("spike_up"),tile("fire_on"),tile("frost_on")};
+    trapCooling = {tile("bear_closed"),fence,tile("spike_cool"),tile("spike_down"),tile("fire_cool"),tile("frost_cool")};
+    for (auto* set : {&trapIcons,&trapActive,&trapCooling})
+        (*set)[static_cast<std::size_t>(Poison)].setColor({125,255,64});
+    trapActive[static_cast<std::size_t>(Barricade)].setColor({255,145,120});
 }
 
 constexpr float shopX = 316.f;
@@ -100,8 +86,8 @@ void GameplayUI::drawShop(sf::RenderTarget& out) const {
         sf::Sprite coin(textureManager->getTexture("Coin"));
         if (trapTab) {
             sf::Sprite icon(trapIcons[i]);
-            icon.setScale(.75f,.75f);
-            icon.setPosition(x+5,y+2);
+            icon.scale(.84f,.84f);
+            icon.setPosition(x+22,y+22);
             out.draw(icon);
             coin.setPosition(x+43,y+13);
             center(out,font,std::to_string(itemPrice(i)),x+79,y+20,14,gold,42);
@@ -122,11 +108,19 @@ void GameplayUI::drawTraps(sf::RenderTarget& out) const {
         if (!field.at(i)) continue;
         const auto& t = *field.at(i);
         const auto area = field.cell(i);
-        sf::Sprite sprite(trapIcons[static_cast<std::size_t>(t.kind)]);
-        sprite.setPosition(area.left,area.top);
-        if (t.cooldown>0 && !t.hp) sprite.setColor({180,180,180,195});
+        const auto id = static_cast<std::size_t>(t.kind);
+        const bool closed = t.kind == TrapKind::Slow && t.flash > 0 && t.flash < .12f;
+        const bool cooling = t.cooldown > 0 && t.flash <= 0 && !t.hp;
+        auto sprite = (closed || cooling ? trapCooling : t.flash > 0 ? trapActive : trapIcons)[id];
+        sprite.setPosition(map->waypoints()[i]);
+        if (cooling) sprite.setColor(sprite.getColor()*sf::Color(165,165,165,220));
         if (i==inspectedTrap) box(out,area,{255,226,58,150});
         out.draw(sprite);
+        if (cooling) {
+            const float ready = 1.f-t.cooldown/balance::trap(t.kind).cooldown;
+            box(out,{area.left+6,area.top+42,36,3},{40,26,29});
+            box(out,{area.left+7,area.top+43,std::round(34*ready),1},gold);
+        }
         if (t.hp) {
             box(out,{area.left,area.top-6,48,6},{42,20,20});
             box(out,{area.left+1,area.top-5,46.f*static_cast<float>(t.hp)/static_cast<float>(field.barrierHP()),4},{255,169,50});

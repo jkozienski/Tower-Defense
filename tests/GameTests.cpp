@@ -60,6 +60,10 @@ void testAtlas() {
         CHECK(std::memcmp(actual.getPixelsPtr(), expected.getPixelsPtr(), 1536 * 1024 * 4) == 0);
     };
     verify(world.towers, "world_01_towers.png", 15);
+    CHECK(world.undead.entries().size()==576);
+    CHECK(world.undead.sprite("bone_runner_east_idle_0").getTextureRect()==world.runner[0].rect);
+    CHECK(world.undead.sprite("skeleton_warrior_south_idle_0").getTextureRect()==world.warrior[1].rect);
+    CHECK(world.undead.sprite("fallen_knight_north_idle_0").getTextureRect()==world.knight[3].rect);
     verify(world.traps, "world_02_traps.png", 16);
     verify(world.terrain, "world_03_terrain_tileset.png", 96);
     verify(world.vegetation, "world_04_vegetation.png", 24);
@@ -454,6 +458,8 @@ struct GameTests {
             for (int fps : {30,60,144,240}) {
                 Unit unit(pos,25,100,1,96,5,50,&route,&game.textureManager,&owner);
                 const auto initial = unit.getGlobalBounds();
+                CHECK(unit.pose().getTextureRect()==unit.rows->front().rect);
+                CHECK(unit.pose().getTexture()==&game.textureManager.getWorldAtlas().undead.texture());
                 float last = unit.sprite.getRotation();
                 CHECK(last == 0.f);
                 // Half-second samples: straight, corner, straight, corner, ...
@@ -472,6 +478,12 @@ struct GameTests {
                         CHECK(std::abs(hit.top + hit.height/2 - center.y) < 0.001f);
                     }
                     CHECK(std::abs(std::remainder(last-angle,360.f)) < 0.002f);
+                    const auto body = unit.pose();
+                    const auto rect = body.getTextureRect();
+                    CHECK(body.getRotation()==0);
+                    CHECK(rect.left/rect.width>=4 && rect.left/rect.width<10);
+                    if (std::fmod(angle,90.f)==0)
+                        CHECK(rect.top==(*unit.rows)[static_cast<unsigned>(angle/90.f)].rect.top);
                 }
                 CHECK(!unit.getFinished());
             }
@@ -646,6 +658,42 @@ struct GameTests {
     }
 
     void waves() {
+        if (std::getenv("TD_GUI_CAPTURE")) {
+            auto& match = start();
+            auto& wave = *match.waveManager;
+            wave.rng.seed(1043);
+            wave.startNewWave();
+            for (int i=0;i<720;++i) wave.update(static_cast<float>(balance::tick));
+            sf::RenderTexture target;
+            CHECK(target.create(1296,720));
+            target.clear();
+            match.render(&target);
+            target.display();
+            CHECK(target.getTexture().copyToImage().saveToFile("wave-units.png"));
+        }
+        {
+            auto& match = start();
+            auto& waves = *match.waveManager;
+            waves.startNewWave();
+            auto& victim = *waves.enemies.front();
+            victim.takeHit(1);
+            const auto hurt = victim.pose().getTextureRect();
+            CHECK(hurt.left==16*hurt.width);
+            victim.advanceStatuses(.09,*match.player);
+            CHECK(victim.pose().getTextureRect().left==17*hurt.width);
+            for (auto& unit : waves.enemies) unit->setCarrier(false);
+            CombatStats source;
+            CHECK(source.hit(victim,100000,DamageKind::Standard,*match.player,0));
+            for (std::size_t i=1;i<waves.enemies.size();++i) waves.enemies[i]->setAlive(false);
+            waves.update(.01f);
+            CHECK(!waves.getWaveExists() && waves.completedWaves()==1 && source.kills==1);
+            CHECK(waves.remains.size()==1 && waves.remains[0].first.getTextureRect().left==18*hurt.width);
+            match.paused = true;
+            match.simulateFrame(1);
+            CHECK(waves.remains[0].age==0);
+            waves.update(.49f);
+            CHECK(waves.remains.empty());
+        }
         enemyRotation();
         frameRates();
         auto& play = start();
@@ -1010,6 +1058,14 @@ struct GameTests {
             CHECK(play.player->getCoins() == budget && play.towers.empty());
         }
         capture("traps.png");
+        const auto& atlas = game.textureManager.getWorldAtlas();
+        for (std::size_t i=0;i<balance::traps.size();++i) {
+            const auto* expected = i==static_cast<std::size_t>(Barricade)
+                ? &atlas.environment.texture() : &atlas.traps.texture();
+            CHECK(ui.trapIcons[i].getTexture()==expected);
+            CHECK(ui.trapActive[i].getTexture()==expected);
+            CHECK(ui.trapCooling[i].getTexture()==expected);
+        }
         CHECK(ui.inspectTrap(route[2]) && ui.showingTrap());
         capture("barricade.png");
         CHECK(ui.inspectTrap(route[2]) && !ui.showingTrap());
@@ -1020,8 +1076,19 @@ struct GameTests {
         constexpr float step = static_cast<float>(balance::tick);
         auto advance = [&](int ticks) { for (int i=0;i<ticks;++i) w.update(step); };
         advance(36);
-        CHECK(field.at(1)->triggers == 1 && w.enemies.front()->travelled < 44);
-        advance(200);
+        CHECK(field.at(1)->flash > 0);
+        const int initialHP = field.at(2)->hp;
+        bool attacked = false;
+        for (int i=0;i<200;++i) {
+            advance(1);
+            if (!attacked && field.at(2) && field.at(2)->hp < initialHP) {
+                const auto swing = w.enemies.front()->pose().getTextureRect();
+                CHECK(swing.left/swing.width>=10 && swing.left/swing.width<16);
+                attacked = true;
+            }
+        }
+        CHECK(attacked);
+        CHECK(field.at(1)->flash == 0);
         CHECK(field.at(2) && field.at(2)->hp < balance::trap(Barricade).hp);
         for (std::size_t i=1;i<w.enemies.size();++i)
             CHECK(w.enemies[i-1]->travelled-w.enemies[i]->travelled >= balance::queueSpacing-0.01);
@@ -1206,6 +1273,7 @@ struct GameTests {
                     unit.applyStatus(e,tower->combat);
                     if (e==Element::Ice) unit.freeze(1.5);
                     unit.render(&target);
+                    unit.drawStatus(target);
                     unit.appendEffects(mesh);
                 }
                 target.draw(mesh);
@@ -1767,8 +1835,13 @@ struct GameTests {
         for (int i=0; i<5000; ++i) labels.report({250,250},100,DamageKind::Standard);
         CHECK(labels.pool.size() == labels.limit && slots == labels.pool.data());
         labels.setEnabled(false);
+        labels.updateEffects(1.f);
+        for (const auto& b : labels.bursts) CHECK(!b.region);
+        const auto next = labels.nextBurst;
         labels.reaction({400,300},Reaction::Overload);
+        CHECK(labels.bursts[next].radius == balance::reactions::radius);
         CHECK(labels.cursor==0);
+        labels.updateEffects(1.f);
         labels.setEnabled(true);
         labels.reaction({400,300},Reaction::Overload);
         CHECK(labels.pool[0].text.getString()=="OVERLOAD!");
@@ -1791,6 +1864,37 @@ struct GameTests {
             CHECK(target.getTexture().copyToImage().saveToFile(path));
         };
         capture("damage.png");
+        if (std::getenv("TD_GUI_CAPTURE")) {
+            sf::RenderTexture sheet;
+            CHECK(sheet.create(1056,480));
+            sheet.clear({60,53,58});
+            sheet.setView(sf::View(sf::FloatRect(0,0,528,240)));
+            const auto savedPosition = enemy.getPosition();
+            FloatingDamageText fx(game.textureManager.getFont());
+            fx.setEnabled(false);
+            for (std::size_t i=0;i<3;++i) {
+                auto tower = play.gameplayUI->createTower(i);
+                tower->setPosition(20+float(i)*155,16);
+                tower->sprite.setRotation(90);
+                enemy.setPosition(tower->getPosition()+sf::Vector2f(120,0));
+                tower->fire(enemy);
+                tower->projectile->update(.075f);
+                tower->render(&sheet);
+                tower->drawEffects(sheet);
+            }
+            enemy.setPosition(savedPosition);
+            int column = 0;
+            for (auto reaction : {Reaction::Shatter,Reaction::ToxicExplosion,Reaction::Superconduct,
+                                  Reaction::Overload,Reaction::ThermalShock,Reaction::ToxicChain,Reaction::FrostVenom})
+                fx.reaction({42+74.f*float(column++),90},reaction);
+            fx.detonate({112,193},balance::trap(TrapKind::Mine).radius);
+            fx.report({260,169},100,DamageKind::Critical);
+            fx.report({400,169},100,DamageKind::Standard);
+            fx.updateEffects(.04f);
+            fx.drawEffects(sheet,game.textureManager.getWorldAtlas());
+            sheet.display();
+            CHECK(sheet.getTexture().copyToImage().saveToFile("world-effects.png"));
+        }
         auto click = [&](float px, float py) {
             sf::Event event{};
             event.type = sf::Event::MouseButtonPressed;
@@ -1802,6 +1906,7 @@ struct GameTests {
         CHECK(play.paused);
         play.update(5.f);
         CHECK(labels.pool[0].age == 0 && enemy.getPathProgress() == 0);
+        CHECK(labels.bursts[(next+1)%labels.bursts.size()].age == 0);
         capture("paused.png");
         click(648,330);
         CHECK(!labels.enabled());

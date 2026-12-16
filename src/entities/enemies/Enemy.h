@@ -19,6 +19,11 @@ class Enemy {
         double factor = 0;
         int bounty = 0;
     };
+    const WorldAtlas::Directions* rows = nullptr;
+    float visualSize() const { return float(rows->front().rect.height); }
+    sf::Sprite frame(int column) const;
+    float hitTime = 0, attackTime = 0;
+    bool walking = false;
     double effectAge = 0;
     double reactionLock = 0, conductTime = 0;
     Bonus conduct;
@@ -40,7 +45,6 @@ class Enemy {
 protected:
 	sf::RectangleShape shape;
 	sf::Sprite sprite;
-	sf::Texture texture;
 	sf::Vector2f position;
     void updateFacing();
     sf::Vector2f tileCenter() const;
@@ -60,7 +64,7 @@ protected:
 
     std::size_t nextPoint = 1;
     double travelled = 0;
-    void alignSprite();
+    void alignSprite(const WorldAtlas::Directions& frames);
 
 	int coins;
 	int score;
@@ -70,7 +74,9 @@ public:
 	virtual ~Enemy();
 
 	virtual void update(const float& dt) = 0;
-	virtual void render(sf::RenderTarget* target) = 0;
+	virtual void render(sf::RenderTarget* target);
+    sf::Sprite pose() const;
+    sf::Sprite deathPose() const;
 
 	sf::Vector2f getPosition() const;
 	int getHealth() const;
@@ -94,6 +100,7 @@ public:
     double advanceStatuses(double seconds, Player& owner);
     int poisonCount() const;
     void appendEffects(sf::VertexArray& mesh) const;
+    void drawStatus(sf::RenderTarget& target) const;
     void setDamageSink(DamageSink* sink) { feedback = sink; }
     bool carriesUpgrade() const { return carrier; }
     void setCarrier(bool value) { carrier = value; }

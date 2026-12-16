@@ -7,16 +7,10 @@ EnemyMedium::EnemyMedium(const sf::Vector2f& startPos, int initialHealth, int he
 
     this->shape.setPosition(startPos);
     this->shape.setFillColor(sf::Color::Yellow);
-    this->sprite.setTexture(this->textureManager->getTexture("TankMedium"));
-    alignSprite();
+    alignSprite(textureManager->getWorldAtlas().warrior);
 
 }
 
 void EnemyMedium::update(const float& dt) {
         this->moveToNextTile(this->map, dt);
-}
-
-void EnemyMedium::render(sf::RenderTarget* target) {
-
-    target->draw(this->sprite);
 }

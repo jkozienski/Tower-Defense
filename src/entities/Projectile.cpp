@@ -1,5 +1,7 @@
 #include "entities/Projectile.h"
 #include <algorithm>
+#include <cmath>
+#include <numbers>
 
 namespace {
 constexpr float hitSize = 8.f;
@@ -11,6 +13,13 @@ Projectile::Projectile(const sf::Texture& texture, sf::Vector2f startPosition, s
     sprite.setOrigin(sf::Vector2f(texture.getSize())/2.f);
     launchOffset = muzzle - (position + centerOffset);
     sprite.setPosition(muzzle);
+}
+
+void Projectile::setArt(sf::Sprite art, float scale) {
+    art.setPosition(visualCenter());
+    art.setScale(scale,scale);
+    art.setRotation(std::atan2(direction.y,direction.x)*180.f/std::numbers::pi_v<float>);
+    sprite = art;
 }
 
 sf::FloatRect Projectile::getGlobalBounds() const

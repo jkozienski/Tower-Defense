@@ -10,6 +10,11 @@ class WaveManager {
     friend struct GameTests;
     std::vector<std::unique_ptr<Enemy>> enemies;
     sf::VertexArray effects{sf::Quads};
+    struct Remains {
+        sf::Sprite first;
+        float age = 0;
+    };
+    std::vector<Remains> remains;
     DamageSink* feedback;
     TextureManager* textureManager;
     Map* map;

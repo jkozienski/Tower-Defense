@@ -11,6 +11,7 @@ private:
 
 public:
     Projectile(const sf::Texture& texture, sf::Vector2f startPosition, sf::Vector2f heading, float initialSpeed, sf::Vector2f muzzle);
+    void setArt(sf::Sprite art, float scale);
     sf::FloatRect getGlobalBounds() const;
     sf::Vector2f getPosition() const;
     sf::Vector2f visualCenter() const { return sprite.getPosition(); }

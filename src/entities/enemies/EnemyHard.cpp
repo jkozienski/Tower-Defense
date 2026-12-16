@@ -6,17 +6,11 @@ EnemyHard::EnemyHard(const sf::Vector2f& startPos, int initialHealth, int health
     this->shape.setSize(sf::Vector2f(47.f, 47.f));
     this->shape.setPosition(startPos);
     this->shape.setFillColor(sf::Color::Red);
-    this->sprite.setTexture(this->textureManager->getTexture("TankHard"));
-    alignSprite();
+    alignSprite(textureManager->getWorldAtlas().knight);
 
 }
 
 void EnemyHard::update(const float& dt) {
         this->moveToNextTile(this->map, dt);
 
-}
-
-void EnemyHard::render(sf::RenderTarget* target) {
-
-    target->draw(this->sprite);
 }

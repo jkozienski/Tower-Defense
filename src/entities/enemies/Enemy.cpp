@@ -62,6 +62,7 @@ int Enemy::takeHit(int hundredths, DamageKind kind) {
     if (shocked > 0) hundredths += static_cast<int>(std::lround(double(hundredths)*balance::elements::shockBonus));
     const int before = health;
     health = std::max(0,health-hundredths);
+    if (before > health) hitTime = .14f;
     if (feedback && before > health) {
         const auto box = getGlobalBounds();
         feedback->report({box.left + box.width/2, box.top}, before-health, kind);
@@ -81,12 +82,12 @@ void Enemy::drawHealthOnHover(sf::RenderTarget& target, sf::Vector2f cursor) con
     const auto bounds = getGlobalBounds();
     if (!isAlive || maxHealth <= 0 || !bounds.contains(cursor)) return;
     const float hp = std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth*100), 0.f, 1.f);
-    sf::RectangleShape bar({bounds.width, 8.f});
-    bar.setPosition(bounds.left, bounds.top - 11.f);
+    sf::RectangleShape bar({bounds.width, 6.f});
+    bar.setPosition(std::round(bounds.left), std::max(0.f,std::round(bounds.top+30.f-.8f*visualSize())));
     bar.setFillColor({30, 24, 32});
     target.draw(bar);
     bar.move(1.f, 1.f);
-    bar.setSize({(bounds.width - 2.f) * hp, 6.f});
+    bar.setSize({(bounds.width - 2.f) * hp, 4.f});
     bar.setFillColor(hp > 0.5f ? sf::Color(71, 225, 101) :
                      hp > 0.25f ? sf::Color(255, 195, 53) : sf::Color(245, 69, 65));
     target.draw(bar);
@@ -98,18 +99,48 @@ sf::FloatRect Enemy::getGlobalBounds() const {
     return {center.x - hitSize/2, center.y - hitSize/2, hitSize, hitSize};
 }
 
-void Enemy::alignSprite() {
-    const auto bounds = sprite.getLocalBounds();
-    sprite.setOrigin(bounds.width/2, bounds.height/2);
+void Enemy::alignSprite(const WorldAtlas::Directions& frames) {
+    rows = &frames;
     shape.setOrigin((shape.getSize().x-map->getWidthTile())/2, (shape.getSize().y-map->getHeightTile())/2);
     setPosition(position);
     updateFacing();
 }
 
+sf::Sprite Enemy::pose() const {
+    int column = 0;
+    if (hitTime > 0) column = hitTime > .07f ? 16 : 17;
+    else if (frozen > 0) column = 0;
+    else if (attackTime > 0) column = 10 + std::clamp(int((.36f-attackTime)*6.f/.36f),0,5);
+    else if (walking) column = 4 + int(std::fmod(std::max(0.,travelled)/7.,6.));
+    else column = int(std::fmod(effectAge*5.,4.));
+    return frame(column);
+}
+
+sf::Sprite Enemy::frame(int column) const {
+    // The steering transform is never applied to the humanoid artwork.
+    const auto facing = static_cast<unsigned>((sprite.getRotation()+45.f)/90.f)%4;
+    const auto& row = (*rows)[facing];
+    auto rect = row.rect;
+    rect.left += column*rect.width;
+    sf::Sprite body(textureManager->getWorldAtlas().undead.texture(),rect);
+    body.setOrigin(sf::Vector2f(row.anchor));
+    const auto center = tileCenter();
+    body.setPosition(std::round(center.x),std::round(center.y)+15.f);
+    return body;
+}
+
+sf::Sprite Enemy::deathPose() const {
+    return frame(18);
+}
+
+void Enemy::render(sf::RenderTarget* target) {
+    if (isAlive && !isFinished) target->draw(pose());
+}
+
 void Enemy::updateFacing() {
     const auto& points = map->waypoints();
     const auto& distances = map->cumulativeDistances();
-    // The sprites face right. Screen Y increases downwards in SFML.
+    // Keep the continuous route heading for steering. Only drawing quantizes it.
     auto heading = [&](std::size_t end) {
         const auto d = points[end] - points[end-1];
         if (d.x != 0) return d.x > 0 ? 0.f : 180.f;
@@ -144,7 +175,8 @@ double Enemy::getRemainingDistance() const {
 }
 
 void Enemy::moveToNextTile(const Map* levelMap, const float& dt) {
-    if (!isAlive || isFinished || dt <= 0 || speed <= 0) return;
+    walking = isAlive && !isFinished && dt > 0 && speed > 0;
+    if (!walking) return;
     const auto& points = levelMap->waypoints();
     const auto& distances = levelMap->cumulativeDistances();
     // Negative distance represents the queue before X. Consume all crossed turns.
@@ -222,6 +254,8 @@ double Enemy::advanceStatuses(double seconds, Player& owner) {
         if (timer < epsilon) timer = 0;
     };
     effectAge += seconds;
+    hitTime = std::max(0.f,hitTime-float(seconds));
+    attackTime = std::max(0.f,attackTime-float(seconds));
     decay(reactionLock,seconds);
     decay(conductTime,seconds);
     decay(frozen,seconds);
@@ -256,54 +290,58 @@ double Enemy::advanceStatuses(double seconds, Player& owner) {
     return moving;
 }
 
+void Enemy::drawStatus(sf::RenderTarget& target) const {
+    if (!isAlive || !(burning.remaining || chilled || frozen)) return;
+    const auto& atlas = textureManager->getWorldAtlas().traps;
+    const float factor = std::min(1.f,visualSize()/48.f);
+    const auto foot = position + sf::Vector2f(24,35);
+    if (burning.remaining) {
+        auto fire = atlas.sprite("flame");
+        fire.setPosition(foot);
+        fire.setScale(.14f,.12f+.02f*std::sin(float(effectAge)*19.f));
+        fire.scale(factor,factor);
+        target.draw(fire);
+    }
+    if (frozen || chilled) {
+        auto ice = atlas.sprite("freeze");
+        ice.setPosition(foot);
+        ice.setScale(frozen ? .18f : .11f,frozen ? .2f : .08f);
+        ice.setColor({255,255,255,210});
+        ice.scale(factor,factor);
+        target.draw(ice);
+    }
+}
+
 void Enemy::appendEffects(sf::VertexArray& mesh) const {
     if (!isAlive) return;
-    const auto c = position + sf::Vector2f(24,24);
+    const float factor = std::min(1.f,visualSize()/48.f);
+    const auto c = position + sf::Vector2f(24,39-15*factor);
     const int frame = static_cast<int>(effectAge*9);
     auto box = [&](float x,float y,float w,float h,sf::Color color) {
-        art::rect(mesh,c+sf::Vector2f(x,y),w,h,color);
-    };
-    auto aura = [&](Element e) {
-        auto color = art::tint(e);
-        color.a = 52;
-        box(-23,-23,46,46,color);
-        color.a = 210;
-        for (int i=0;i<16;++i) {
-            const float a = float(i)*0.392699f;
-            box(27*std::cos(a)-2,27*std::sin(a)-2,4,4,color);
-        }
+        art::rect(mesh,c+sf::Vector2f(x,y)*factor,w,h,color);
     };
     if (chilled || frozen) {
-        aura(Element::Ice);
-        if (frozen) box(-20,-20,40,40,{120,222,255,140});
-        for (int i=0;i<(frozen ? 3 : chillStacks);++i) {
-            box(-18+14.f*float(i),-24,8,12,{155,235,255});
-            box(-16+14.f*float(i),-28,4,12,{225,252,255});
-        }
-    }
-    if (burning.remaining) {
-        aura(Element::Fire);
-        for (int i=0;i<4;++i) {
-            const float x = -21+11.f*float(i), h = 8+3.f*float((i+frame)%4);
-            box(x,22-h,9,h,art::tint(Element::Fire));
-            box(x+3,17-h,4,h,{255,191,47});
-            box(x+2,2-float((frame*3+13*i)%28),3,4,{255,218,97});
-        }
+        for (int i=0;i<(frozen ? 3 : chillStacks);++i)
+            box(-8+6.f*float(i),-24,4,4,{175,245,255});
     }
     const int stacks = poisonCount();
     if (stacks) {
-        aura(Element::Poison);
+        // Orbiting venom and one pip per active stack.
         for (int i=0;i<5;++i) {
             const float a = float(i)*1.257f+float(frame)*0.17f;
-            box(26*std::cos(a)-3,26*std::sin(a)-3,6,6,art::tint(Element::Poison));
+            const float x = 22*std::cos(a), y = 22*std::sin(a);
+            box(x-3,y-3,6,6,{40,55,22});
+            box(x-2,y-2,4,4,art::tint(Element::Poison));
+            box(x-1,y-2,2,2,{235,255,162});
         }
+        box(-15,19,float(stacks)*6*factor+1,6,{40,55,22});
         for (int i=0;i<stacks;++i) box(-14+6.f*float(i),20,4,4,{193,255,106});
     }
     if (shocked) {
         for (float side : {-1.f,1.f}) for (int i=0;i<12;++i) {
             const float x = side*(15+3.f*float((i+frame)%4));
-            box(x-3,-24+float(i)*4.f,7,5,art::tint(Element::Lightning));
-            box(x-1,-24+float(i)*4.f,3,4,{249,226,255});
+            box(x-2,-24+float(i)*4.f,5,5,art::tint(Element::Lightning));
+            box(x,-24+float(i)*4.f,1,4,{249,226,255});
         }
     }
     if (conductTime) {

@@ -235,8 +235,7 @@ void GameplayUI::buyTower(std::vector<std::unique_ptr<Tower>>& towers, float dt)
             paid = player->getCoins() >= price ? price : 0;
             player->decreaseCoins(paid);
             if (trapTab) {
-                preview = sf::Sprite(trapIcons[i]);
-                preview.setOrigin(24,24);
+                preview = trapIcons[i];
             } else {
                 const auto& atlas = textureManager->getWorldAtlas().towers;
                 preview = Tower::foundation(atlas,i);
@@ -257,7 +256,8 @@ void GameplayUI::buyTower(std::vector<std::unique_ptr<Tower>>& towers, float dt)
     updatePlacement(dt);
     const bool valid = canBuy();
     const sf::Color tint = valid ? sf::Color(30,232,88) : sf::Color(255,52,55);
-    preview.setColor(valid ? sf::Color(165,255,170,178) : sf::Color(255,135,135,175));
+    preview.setColor((trapTab ? trapIcons[*selection].getColor() : sf::Color::White) *
+                     (valid ? sf::Color(165,255,170,178) : sf::Color(255,135,135,175)));
     previewRange.setFillColor({tint.r,tint.g,tint.b,45});
     previewRange.setOutlineColor({tint.r,tint.g,tint.b,220});
     highlight.setFillColor({tint.r,tint.g,tint.b,105});

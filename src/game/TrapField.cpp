@@ -52,6 +52,7 @@ void TrapField::trigger(std::size_t i, Enemy& unit, const Units& units, Player& 
     unit.lastTrigger = i;
     ++t.triggers;
     t.cooldown = spec.cooldown;
+    if (t.kind != TrapKind::Freeze || unit.immune <= 0) t.flash = .24f;
     switch (t.kind) {
     case TrapKind::Spike:
         t.combat.hit(unit,damage,DamageKind::Standard,player,bounty);
@@ -91,7 +92,10 @@ void TrapField::update(float dt, const Units& units, Player& player, DamageSink*
         return;
     }
     for (auto& slot : slots)
-        if (slot) slot->cooldown = std::max(0.f,slot->cooldown-dt);
+        if (slot) {
+            slot->cooldown = std::max(0.f,slot->cooldown-dt);
+            slot->flash = std::max(0.f,slot->flash-dt);
+        }
     const auto& distances = map.cumulativeDistances();
     const auto& points = map.waypoints();
     double ahead = std::numeric_limits<double>::infinity();
@@ -105,7 +109,9 @@ void TrapField::update(float dt, const Units& units, Player& player, DamageSink*
         float step = dt;
         if (slots[tile]) {
             if (slots[tile]->kind == TrapKind::Slow) step *= 1-slow();
+            const bool mine = slots[tile]->kind == TrapKind::Mine;
             trigger(tile,unit,units,player);
+            if (mine && !slots[tile] && feedback) feedback->detonate(points[tile],balance::trap(TrapKind::Mine).radius);
             if (!unit.getAlive()) continue;
         }
         const bool frozen = unit.frozen > 0;
@@ -141,6 +147,8 @@ void TrapField::update(float dt, const Units& units, Player& player, DamageSink*
         const int loss = std::min(barrier.hp,std::max(1,unit.getDamage()));
         barrier.hp -= loss;
         ++barrier.triggers;
+        barrier.flash = .12f;
+        unit.attackTime = .36f;
         if (feedback) feedback->report(points[next]-sf::Vector2f(0,map.getHeightTile()/2),loss*100,DamageKind::Structure);
         if (!barrier.hp) remove(next);
     }

@@ -78,6 +78,8 @@ int WaveManager::secondsUntilWave() const {
 }
 
 void WaveManager::update(const float& dt) {
+    for (auto& body : remains) body.age += dt;
+    std::erase_if(remains, [](const Remains& body) { return body.age >= .48f; });
     traps.update(dt,enemies,*player,feedback);
     if (enemies.empty()) {
         if (intermission > 0 && player->getHealth() > 0) {
@@ -88,8 +90,10 @@ void WaveManager::update(const float& dt) {
     }
 
     for (const auto& enemy : enemies) {
-        if (!enemy->getAlive() && !enemy->getFinished() && enemy->getHealth() == 0
-            && enemy->carriesUpgrade()) ++pending;
+        if (!enemy->getAlive() && !enemy->getFinished() && enemy->getHealth() == 0) {
+            if (enemy->carriesUpgrade()) ++pending;
+            if (enemy->hasSpawned()) remains.push_back({enemy->deathPose()});
+        }
     }
 
     // Preserve spawn order: towers select the first enemy within range.
@@ -108,7 +112,15 @@ void WaveManager::update(const float& dt) {
 
 void WaveManager::render(sf::RenderTarget* target) {
     effects.clear();
+    for (const auto& body : remains) {
+        auto frame = body.first;
+        auto rect = frame.getTextureRect();
+        rect.left += std::min(5,int(body.age/.08f))*rect.width;
+        frame.setTextureRect(rect);
+        target->draw(frame);
+    }
     for (const auto& enemy : enemies) {
+        if (!enemy->getAlive() || enemy->getFinished()) continue;
         if (enemy->carriesUpgrade()) {
             sf::CircleShape halo(28.f,20);
             halo.setPosition(enemy->getPosition()-sf::Vector2f(4,4));
@@ -118,6 +130,7 @@ void WaveManager::render(sf::RenderTarget* target) {
             target->draw(halo);
         }
         enemy->render(target);
+        enemy->drawStatus(*target);
         enemy->appendEffects(effects);
     }
     if (effects.getVertexCount()) target->draw(effects);

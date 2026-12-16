@@ -2,6 +2,8 @@
 #include <array>
 #include <charconv>
 #include <istream>
+#include <fstream>
+#include <span>
 #include <stdexcept>
 
 namespace {
@@ -15,7 +17,7 @@ int number(std::string_view field) {
 }
 
 // world.csv has a fixed, unquoted eight-column format.
-void parseRow(std::string_view row, const std::array<SpriteAtlas*, 6>& sheets) {
+void parseRow(std::string_view row, std::span<SpriteAtlas* const> sheets, int first) {
     std::array<std::string_view, 8> fields;
     for (std::size_t i = 0; i < fields.size() - 1; ++i) {
         const auto comma = row.find(',');
@@ -25,9 +27,9 @@ void parseRow(std::string_view row, const std::array<SpriteAtlas*, 6>& sheets) {
     }
     fields.back() = row;
     const int id = number(fields[0]);
-    if (id < 1 || id > static_cast<int>(sheets.size()))
+    if (id < first || id-first >= static_cast<int>(sheets.size()))
         throw std::invalid_argument("Unknown sheet " + std::to_string(id));
-    sheets[id - 1]->add(std::string(fields[1]), {
+    sheets[id - first]->add(std::string(fields[1]), {
         {number(fields[2]), number(fields[3]), number(fields[4]), number(fields[5])},
         {number(fields[6]), number(fields[7])}
     });
@@ -40,7 +42,8 @@ WorldAtlas::WorldAtlas(std::istream& manifest)
       terrain("assets/textures/world/world_03_terrain_tileset.png"),
       vegetation("assets/textures/world/world_04_vegetation.png"),
       environment("assets/textures/world/world_05_environment.png"),
-      structures("assets/textures/world/world_06_spawn_and_base.png") {
+      structures("assets/textures/world/world_06_spawn_and_base.png"),
+      undead("assets/textures/world/world_07_enemies_undead.png") {
     const std::array sheets{&towers, &traps, &terrain, &vegetation, &environment, &structures};
     std::string line;
     unsigned row = 0;
@@ -53,7 +56,7 @@ WorldAtlas::WorldAtlas(std::istream& manifest)
             continue;
         }
         try {
-            parseRow(line, sheets);
+            parseRow(line, sheets, 1);
         } catch (const std::invalid_argument& error) {
             throw std::runtime_error("world.csv:" + std::to_string(row) + ": " + error.what());
         }
@@ -62,4 +65,39 @@ WorldAtlas::WorldAtlas(std::istream& manifest)
     for (std::size_t i = 0; i < sheets.size(); ++i)
         if (sheets[i]->entries().empty())
             throw std::runtime_error("world.csv: missing sheet " + std::to_string(i + 1));
+    std::ifstream frames("assets/textures/world/world_07_enemies_undead.csv");
+    std::getline(frames,line);
+    if (line.ends_with('\r')) line.pop_back();
+    if (!frames || line != "sheet,name,x,y,width,height,anchorX,anchorY")
+        throw std::runtime_error("Missing or invalid Hollow Legion manifest");
+    const std::array enemySheets{&undead};
+    while (std::getline(frames,line)) {
+        if (line.ends_with('\r')) line.pop_back();
+        parseRow(line,enemySheets,7);
+    }
+    if (!frames.eof() || undead.entries().size()!=576)
+        throw std::runtime_error("Incomplete Hollow Legion manifest");
+
+    auto rows = [&](const std::string& model) {
+        Directions result;
+        constexpr std::array directions{"east","south","west","north"};
+        for (std::size_t d=0; d<directions.size(); ++d) {
+            const auto prefix = model+"_"+directions[d]+"_";
+            auto& first = result[d];
+            first = undead.at(prefix+"idle_0");
+            auto expected = first.rect;
+            for (const auto& [state,count] : {std::pair{"idle",4},{"walk",6},{"attack",6},{"hit",2},{"death",6}}) {
+                for (int i=0; i<count; ++i) {
+                    const auto& frame = undead.at(prefix+state+"_"+std::to_string(i));
+                    if (frame.rect!=expected || frame.anchor!=first.anchor)
+                        throw std::runtime_error("Misaligned animation: "+prefix+state);
+                    expected.left += expected.width;
+                }
+            }
+        }
+        return result;
+    };
+    runner = rows("bone_runner");
+    warrior = rows("skeleton_warrior");
+    knight = rows("fallen_knight");
 }

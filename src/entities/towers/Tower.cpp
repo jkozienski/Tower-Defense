@@ -122,8 +122,11 @@ void Tower::fire(const Enemy& target) {
     // Coincident target: use the facing only, independent of scale and pivot.
     else direction = sf::Transform().rotate(sprite.getRotation()).transformPoint(0.f,-1.f);
 
-    projectile.emplace(textureManager->getTexture("Projectile1"),
+    static constexpr const char* shots[] = {"arrow","bolt","ball"};
+    const auto& atlas = textureManager->getWorldAtlas().towers;
+    projectile.emplace(atlas.texture(),
                        sf::Vector2f(position.x + 16.f, position.y), direction, projectileSpeed, muzzle());
+    projectile->setArt(atlas.sprite(shots[model]), model == 2 ? .15f : .115f);
     const auto top = posedWeapon();
     const float tip = model == 2 ? 136.f : 114.f;
     launchCorrection = top.getTransform().transformPoint(top.getOrigin() +
@@ -212,7 +215,17 @@ void Tower::drawRange(sf::RenderTarget& target, bool selected) const {
 
 void Tower::render(sf::RenderTarget* target) {
     target->draw(base);
-    target->draw(posedWeapon());
+    const auto top = posedWeapon();
+    target->draw(top);
+    if (model == 2 && kick > .68f) {
+        auto flash = textureManager->getWorldAtlas().towers.sprite("flash");
+        flash.setOrigin(84,82);
+        flash.setPosition(top.getTransform().transformPoint(top.getOrigin()+sf::Vector2f(136,0)));
+        flash.setRotation(top.getRotation());
+        flash.setScale(.16f,.16f);
+        flash.setColor({255,255,255,static_cast<sf::Uint8>(240.f*(kick-.68f)/.32f)});
+        target->draw(flash);
+    }
 }
 
 void Tower::drawEffects(sf::RenderTarget& out) {
@@ -225,10 +238,7 @@ void Tower::drawEffects(sf::RenderTarget& out) {
         art::badge(mesh,center,bonuses.element(),2);
         if (projectile) {
             const auto point = projectile->drawCenter(launchCorrection);
-            auto color = art::tint(bonuses.element());
-            color.a = 100;
-            art::rect(mesh,point-sf::Vector2f(10,10),20,20,color);
-            art::badge(mesh,point,bonuses.element(),3);
+            art::badge(mesh,point+sf::Vector2f(0,-10),bonuses.element(),1.5f);
         }
         target->draw(mesh);
     }

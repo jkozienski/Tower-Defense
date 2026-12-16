@@ -60,7 +60,7 @@ private:
     TextureManager* textureManager;
     SoundManager* soundManager;
     std::array<sf::Sprite, 3> menuTowers;
-    std::array<sf::Texture,balance::traps.size()> trapIcons;
+    std::array<sf::Sprite,balance::traps.size()> trapIcons, trapActive, trapCooling;
     bool trapTab = false;
     std::size_t inspectedTrap = 0;
     void initTrapIcons();

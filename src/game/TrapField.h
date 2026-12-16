@@ -11,6 +11,7 @@ struct Trap {
     float cooldown = 0;
     int triggers = 0;
     CombatStats combat{};
+    float flash = 0; // Presentation only, independent of rearming.
 };
 
 class TrapField {

@@ -1,6 +1,55 @@
 #include "ui/FloatingDamageText.h"
+#include "resources/WorldAtlas.h"
+#include "ui/ElementArt.h"
 #include <algorithm>
 #include <cmath>
+
+namespace {
+constexpr float burstTime = .28f;
+}
+
+void FloatingDamageText::burst(sf::Vector2f center, const char* region, sf::Color tint, float scale, float radius) {
+    bursts[nextBurst] = {center,region,tint,scale,radius,0.f};
+    nextBurst = (nextBurst+1)%bursts.size();
+}
+
+void FloatingDamageText::detonate(sf::Vector2f center, float radius) {
+    burst(center,"fire_on",sf::Color::White,.21f,radius);
+}
+
+void FloatingDamageText::updateEffects(float dt) {
+    for (auto& b : bursts)
+        if (b.region && (b.age += dt) >= burstTime) b.region = nullptr;
+}
+
+void FloatingDamageText::drawEffects(sf::RenderTarget& target, const WorldAtlas& world) const {
+    for (const auto& b : bursts) {
+        if (!b.region) continue;
+        const float t = b.age/burstTime;
+        const std::string_view name(b.region);
+        const bool trap = name == "fire_on" || name == "freeze" || name == "flame";
+        auto sprite = (trap ? world.traps : world.towers).sprite(name);
+        const float scale = b.scale*(.8f+.55f*t);
+        sprite.setScale(scale,scale);
+        sprite.setPosition(b.center);
+        auto color = b.tint;
+        color.a = static_cast<sf::Uint8>(255.f*(1.f-t*t));
+        sprite.setColor(color);
+        if (b.radius > 0 && t > 0) {
+            const float r = b.radius*(1.f-(1.f-t)*(1.f-t));
+            sf::CircleShape ring(r,40);
+            ring.setOrigin(r,r);
+            ring.setPosition(b.center);
+            if (name == "fire_on") color = {255,151,46,color.a};
+            color.a /= 2;
+            ring.setOutlineColor(color);
+            ring.setOutlineThickness(-2);
+            ring.setFillColor(sf::Color::Transparent);
+            target.draw(ring);
+        }
+        target.draw(sprite);
+    }
+}
 
 void FloatingDamageText::setEnabled(bool value) {
     visible = value;
@@ -11,7 +60,17 @@ void FloatingDamageText::setEnabled(bool value) {
 }
 
 void FloatingDamageText::report(sf::Vector2f pos, int amount, DamageKind kind) {
-    if (!visible || amount <= 0) return;
+    if (amount <= 0) return;
+    const auto center = pos + sf::Vector2f(0,24);
+    switch (kind) {
+    case DamageKind::Critical: burst(center,"hit",{255,235,105},.36f); break;
+    case DamageKind::Lightning: burst(center,"magic_hit",art::tint(Element::Lightning),.21f); break;
+    case DamageKind::Poison: burst(center,"hit",art::tint(Element::Poison),.11f); break;
+    case DamageKind::Burning: burst(center,"flame",sf::Color::White,.08f); break;
+    case DamageKind::Explosion: burst(center,"hit",sf::Color::White,.20f); break;
+    default: burst(center,"hit",sf::Color::White,.17f); break;
+    }
+    if (!visible) return;
     auto value = std::to_string(amount/100);
     if (amount%100) {
         value += '.';
@@ -22,7 +81,20 @@ void FloatingDamageText::report(sf::Vector2f pos, int amount, DamageKind kind) {
 }
 
 void FloatingDamageText::reaction(sf::Vector2f pos, Reaction kind) {
-    if (!visible || kind == Reaction::None) return;
+    if (kind == Reaction::None) return;
+    const auto center = pos + sf::Vector2f(0,24);
+    using enum Reaction;
+    switch (kind) {
+    case Shatter: burst(center,"freeze",sf::Color::White,.22f); break;
+    case ToxicExplosion: burst(center,"hit",art::tint(Element::Poison),.43f,balance::reactions::radius); break;
+    case Superconduct: burst(center,"magic_hit",art::tint(Element::Ice),.32f); break;
+    case Overload: burst(center,"magic_hit",art::tint(Element::Lightning),.4f,balance::reactions::radius); break;
+    case ThermalShock: burst(center,"flame",sf::Color::White,.18f); break;
+    case ToxicChain: burst(center,"hit",art::tint(Element::Poison),.28f,balance::reactions::radius); break;
+    case FrostVenom: burst(center,"freeze",art::tint(Element::Poison),.18f); break;
+    case None: break;
+    }
+    if (!visible) return;
     static constexpr const char* names[] = {"","SHATTER!","TOXIC EXPLOSION!","SUPERCONDUCT!",
         "OVERLOAD!","THERMAL SHOCK!","TOXIC CHAIN!","FROST VENOM!"};
     emit(pos-sf::Vector2f(0,35),names[static_cast<int>(kind)],DamageKind::Reaction,true);
