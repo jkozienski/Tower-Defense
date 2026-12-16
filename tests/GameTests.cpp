@@ -2105,16 +2105,42 @@ struct GameTests {
             CHECK(play.transition().screen == Screen::Menu);
             game.applyTransition(play.transition());
         }
+        for (auto size : {sf::Vector2u(1024,768), sf::Vector2u(1920,1080), sf::Vector2u(1296,720)}) {
+            CHECK(target.create(size.x,size.y));
+            Display::fitView(target);
+            capture("main-menu-"+std::to_string(size.x));
+        }
         capture("main-menu");
+        const auto mouse = [&](sf::Event::EventType type,float y) {
+            const auto p=game.window.mapCoordsToPixel({648.f,y});
+            sf::Event e{};
+            e.type=type;
+            if (type==sf::Event::MouseMoved) e.mouseMove={p.x,p.y};
+            else e.mouseButton={sf::Mouse::Left,p.x,p.y};
+            game.activeState->handleInput(e);
+        };
+        mouse(sf::Event::MouseMoved,311);
+        capture("main-menu-hover");
+        mouse(sf::Event::MouseButtonPressed,311);
+        capture("main-menu-pressed");
+        mouse(sf::Event::MouseButtonReleased,384);
+        CHECK(game.activeState->transition().screen==Screen::Stay);
+        sf::Event key{};
+        key.type=sf::Event::KeyPressed;
+        key.key.code=sf::Keyboard::Down;
+        game.activeState->handleInput(key);
+        key.key.code=sf::Keyboard::Enter;
+        game.activeState->handleInput(key);
+        CHECK(game.activeState->transition().screen==Screen::Gameplay);
         const auto choose = [&](float y, Screen expected) {
             game.applyTransition({Screen::Menu});
-            auto& menu = dynamic_cast<MainMenu&>(*game.activeState);
-            for (auto& [key,control] : menu.button) control->update({1010,y},true);
-            menu.updateButtons();
-            CHECK(menu.transition().screen == expected);
+            mouse(sf::Event::MouseButtonPressed,y);
+            CHECK(game.activeState->transition().screen==Screen::Stay);
+            mouse(sf::Event::MouseButtonReleased,y);
+            CHECK(game.activeState->transition().screen==expected);
         };
-        choose(430,Screen::Gameplay);
-        choose(490,Screen::PowerUps);
+        choose(311,Screen::Gameplay);
+        choose(384,Screen::PowerUps);
         game.applyTransition(game.activeState->transition());
         auto clickPower = [&](int x,int y) {
             sf::Event event{};
@@ -2145,9 +2171,9 @@ struct GameTests {
         CHECK(profile.balance==30 && profile.levels.invested()==0);
         clickPower(198,650);
         CHECK(game.activeState->transition().screen==Screen::Menu);
-        choose(610,Screen::HighScores);
-        choose(670,Screen::Exit);
-        choose(550,Screen::Options);
+        choose(530,Screen::HighScores);
+        choose(603,Screen::Exit);
+        choose(457,Screen::Options);
         game.applyTransition(game.activeState->transition());
         auto& options = dynamic_cast<OptionsState&>(*game.activeState);
         CHECK(options.controls[0].contains({525,151}));

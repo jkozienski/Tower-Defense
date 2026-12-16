@@ -7,16 +7,17 @@ class OptionsState : public State {
     friend struct GameTests;
     Display& display;
     DisplaySettings draft;
-    std::vector<MenuUI> controls;
-    std::vector<sf::Text> captions;
-    MenuUI keep, revert;
-    sf::Text message;
+    // Five rows of previous/value/next, then defaults, apply and return.
+    std::array<sf::FloatRect,18> controls;
+    const sf::FloatRect keep{370,370,254,64}, revert{672,370,254,64};
+    std::string message;
     std::optional<sf::Vector2f> click;
     bool escape = false;
+    bool dragging = false;
     float volume;
-    void refresh();
+    bool canResize() const;
+    void setSlider(float x);
     void change(int row, int direction);
-    void status(const std::string& value);
     void activate(sf::Vector2f point);
 public:
     OptionsState(sf::RenderWindow* target, TextureManager* textures, SoundManager* audio, Display& settings);
