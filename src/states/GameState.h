@@ -31,6 +31,13 @@ private:
 
 	std::unique_ptr<MenuUI> returnButton;
 	std::unique_ptr<Map> map;
+    struct Decoration {
+        sf::Vector2f cell;
+        sf::Sprite sprite;
+    };
+    std::vector<Decoration> decorations;
+    void buildDecorations();
+    void drawDecorations(sf::RenderTarget& target) const;
 	std::unique_ptr<Player> player;
 	std::unique_ptr<WaveManager> waveManager;
 	std::vector<std::unique_ptr<Tower>> towers;

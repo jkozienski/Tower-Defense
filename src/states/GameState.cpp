@@ -168,7 +168,10 @@ void GameState::render(sf::RenderTarget* target)
 
 	target->draw(background);
 	if (!preview) returnButton->render(target);
-	if (map) map->render(target);
+    if (map) {
+        map->render(target);
+        if (preview || !gameplayUI->placing()) drawDecorations(*target);
+    }
     if (debug && map) {
         target->draw(arrows);
         target->draw(diagnostics);
@@ -203,8 +206,53 @@ void GameState::render(sf::RenderTarget* target)
     if (paused) renderPause(*target);
 }
 
+void GameState::buildDecorations() {
+    const auto& world = textureManager->getWorldAtlas();
+    const char* const trees[] = {"pine1","pine2","pine3","pine4","pine5","pine6","oak1","oak2","oak3"};
+    const char* const plants[] = {"bush","shrub","fern","white","yellow","red","mushrooms","stump_leaf","log_moss"};
+    const char* const rocks[] = {"rock","boulder","cluster","stone"};
+    std::minstd_rand rng(seed);
+    const float w = map->getWidthTile(), h = map->getHeightTile();
+    const auto size = map->getSize();
+    for (int y = 0; y < size.y; ++y) {
+        for (int x = 0; x < size.x; ++x) {
+            if (map->getGrid()[y][x] != '.') continue;
+            const sf::Vector2f cell(float(x)*w,float(y)*h);
+            if (!battlefield.contains(cell) || !battlefield.contains(cell+sf::Vector2f(w-1,h-1))) continue;
+            bool nearRoad = false;
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const char tile = map->getTile(float(x+dx),float(y+dy));
+                    if (tile == 'T' || tile == 'X' || tile == 'E') nearRoad = true;
+                }
+            const bool edge = x == 1 || x == size.x-3 || y == 1 || y == size.y-6;
+            if (rng()%100 >= (nearRoad ? 8u : edge ? 78u : 27u)) continue;
+            const bool tree = !nearRoad && rng()%100 < (edge ? 80u : 48u);
+            const bool rock = !tree && rng()%3 == 0;
+            auto sprite = rock ? world.environment.sprite(rocks[rng()%std::size(rocks)])
+                        : world.vegetation.sprite(tree ? trees[rng()%std::size(trees)]
+                                                     : plants[rng()%std::size(plants)]);
+            const auto rect = sprite.getTextureRect();
+            const float scale = std::min(w/float(rect.width),h/float(rect.height))
+                              * (tree ? 1.f : nearRoad ? .48f : .76f);
+            sprite.setScale(scale,scale);
+            sprite.setOrigin(float(rect.width)*.5f,float(rect.height)*.5f);
+            sprite.setPosition(cell + sf::Vector2f(w,h)*.5f);
+            decorations.push_back({cell,sprite});
+        }
+    }
+}
+
+void GameState::drawDecorations(sf::RenderTarget& target) const {
+    for (const auto& item : decorations) {
+        const auto occupied = [&](const auto& tower) { return tower->getPosition() == item.cell; };
+        if (std::none_of(towers.begin(),towers.end(),occupied)) target.draw(item.sprite);
+    }
+}
+
 void GameState::regenerate(const MapGenerationConfig& config, const std::string& fallback) {
     if (!preview) return;
+    decorations.clear();
     difficulty.setLabel(std::string("Difficulty: ") + levels[static_cast<int>(level)]);
     seed = config.seed;
     auto route = MapGenerator::generate(config);
@@ -224,6 +272,7 @@ void GameState::regenerate(const MapGenerationConfig& config, const std::string&
     } else {
         map = std::make_unique<Map>(std::move(*route),48.f,48.f,textureManager,battlefield);
     }
+    buildDecorations();
     startButton.setEnabled(true);
     previewHint.setString("F3  -  Route and seed");
     buildOverlay();

@@ -262,6 +262,34 @@ struct GameTests {
                 } else CHECK(clipped.getPixel(x,y).a == 0);
             }
         }
+        const auto scenery = [&] {
+            target.clear(sf::Color::Transparent);
+            play.drawDecorations(target);
+            target.display();
+            return target.getTexture().copyToImage();
+        };
+        CHECK(!play.decorations.empty());
+        const auto first = scenery();
+        play.regenerate(config);
+        const auto repeat = scenery();
+        CHECK(std::memcmp(first.getPixelsPtr(),repeat.getPixelsPtr(),1296*720*4) == 0);
+        for (const auto& item : play.decorations) {
+            CHECK(play.map->getTile(item.cell.x/48,item.cell.y/48) == '.');
+            const auto bounds = item.sprite.getGlobalBounds();
+            CHECK(bounds.left >= item.cell.x-.001f && bounds.top >= item.cell.y-.001f);
+            CHECK(bounds.left+bounds.width <= item.cell.x+48.001f);
+            CHECK(bounds.top+bounds.height <= item.cell.y+48.001f);
+        }
+        play.begin();
+        const auto cell = play.decorations.front().cell;
+        auto tower = play.gameplayUI->createTower(0);
+        tower->setPosition(cell.x,cell.y);
+        play.towers.push_back(std::move(tower));
+        const auto occupied = scenery();
+        CHECK(std::memcmp(first.getPixelsPtr(),occupied.getPixelsPtr(),1296*720*4) != 0);
+        for (unsigned y = unsigned(cell.y); y < unsigned(cell.y)+48; ++y)
+            for (unsigned x = unsigned(cell.x); x < unsigned(cell.x)+48; ++x)
+                CHECK(occupied.getPixel(x,y).a == 0);
     }
 
     void routes() {
