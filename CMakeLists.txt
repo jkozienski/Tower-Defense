@@ -35,7 +35,9 @@ add_library(TowerDefenseCore STATIC
     src/game/WaveManager.cpp
     src/game/Progression.cpp
     src/resources/SoundManager.cpp
+    src/resources/SpriteAtlas.cpp
     src/resources/TextureManager.cpp
+    src/resources/WorldAtlas.cpp
     src/states/GameOverState.cpp
     src/states/GameState.cpp
     src/states/HighScoreState.cpp
@@ -79,7 +81,7 @@ game_executable(TowerDefense src/main.cpp)
 
 if(BUILD_TESTING)
     game_executable(GameTests tests/GameTests.cpp)
-    foreach(scenario IN ITEMS display upgrades gui routes player progression waves combat traps scores lifecycle)
+    foreach(scenario IN ITEMS atlas display upgrades gui routes player progression waves combat traps scores lifecycle)
         add_test(NAME ${scenario} COMMAND GameTests ${scenario})
         set_tests_properties(${scenario} PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
     endforeach()

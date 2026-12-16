@@ -9,6 +9,7 @@
 #include "entities/enemies/EnemyHard.h"
 
 #include <chrono>
+#include <cstring>
 #include <cstdlib>
 #include <sstream>
 #include <algorithm>
@@ -23,6 +24,71 @@ namespace fs = std::filesystem;
 // Keep checks active under NDEBUG.
 #define CHECK(expr) do { if (!(expr)) throw std::runtime_error(\
     std::to_string(__LINE__) + ": " #expr); } while (false)
+
+void testAtlas() {
+    TextureManager assets;
+    const auto& world = assets.getWorldAtlas();
+    CHECK(&world == &assets.getWorldAtlas());
+    CHECK(world.towers.at("archer").anchor == sf::Vector2i(383,310));
+    CHECK(world.terrain.at("roadA10").rect == sf::IntRect(256,256,128,128));
+    CHECK(world.structures.at("gate_S").anchor == sf::Vector2i(211,302));
+    auto first = world.towers.sprite("archer");
+    first.setRotation(90);
+    CHECK(world.towers.sprite("archer").getRotation() == 0);
+
+    // Reassemble every source PNG with the GPU, including the transparent gutters.
+    sf::RenderTexture target;
+    CHECK(target.create(1536,1024));
+    const auto verify = [&](const SpriteAtlas& atlas, const char* file, std::size_t count) {
+        CHECK(atlas.entries().size() == count);
+        CHECK(!atlas.texture().isSmooth() && !atlas.texture().isRepeated());
+        sf::Image expected;
+        CHECK(expected.loadFromFile(std::string("assets/textures/world/") + file));
+        CHECK(expected.getSize() == target.getSize());
+        CHECK(atlas.texture().getSize() == target.getSize());
+        target.clear(sf::Color::Transparent);
+        for (const auto& [name, region] : atlas.entries()) {
+            auto sprite = atlas.sprite(name);
+            CHECK(sprite.getTexture() == &atlas.texture());
+            CHECK(sprite.getOrigin() == sf::Vector2f(region.anchor));
+            const auto& r = region.rect;
+            sprite.setPosition(sf::Vector2f(sf::Vector2i(r.left, r.top) + region.anchor));
+            target.draw(sprite, sf::BlendNone);
+        }
+        target.display();
+        const auto actual = target.getTexture().copyToImage();
+        CHECK(std::memcmp(actual.getPixelsPtr(), expected.getPixelsPtr(), 1536 * 1024 * 4) == 0);
+    };
+    verify(world.towers, "world_01_towers.png", 15);
+    verify(world.traps, "world_02_traps.png", 16);
+    verify(world.terrain, "world_03_terrain_tileset.png", 96);
+    verify(world.vegetation, "world_04_vegetation.png", 24);
+    verify(world.environment, "world_05_environment.png", 24);
+    verify(world.structures, "world_06_spawn_and_base.png", 14);
+
+    try {
+        world.towers.at("gate_S");
+        CHECK(false);
+    } catch (const std::out_of_range&) {}
+
+    const auto reject = [](const std::string& rows, std::string_view reason) {
+        std::istringstream input("sheet,name,x,y,width,height,anchorX,anchorY\r\n" + rows);
+        try {
+            WorldAtlas invalid(input);
+        } catch (const std::runtime_error& e) {
+            CHECK(std::string_view(e.what()).find(reason) != std::string_view::npos);
+            return;
+        }
+        CHECK(false);
+    };
+    reject("1,a,0,0,1,1,0,0\n1,a,1,1,1,1,0,0", "world.csv:3: Duplicate");
+    reject("1,a,1535,0,2,1,0,0", "Invalid atlas region");
+    reject("1,a,0,0,8,8,8,0", "Anchor outside");
+    reject("0,a,0,0,1,1,0,0", "Unknown sheet");
+    reject("1,a,0,0,1,1,0,0x", "Invalid integer");
+    reject("1,a,0,0,1", "Expected eight fields");
+    reject("1,a,0,0,1,1,0,0", "missing sheet 2");
+}
 
 void testPlayer() {
     Player player(10, 0, 500);
@@ -1718,6 +1784,10 @@ struct GameTests {
 int main(int argc, char** argv) try {
     CHECK(argc == 2);
     const std::string_view scenario(argv[1]);
+    if (scenario == "atlas") {
+        testAtlas();
+        return 0;
+    }
     if (scenario == "player") {
         testPlayer();
         return 0;

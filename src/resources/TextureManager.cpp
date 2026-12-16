@@ -1,6 +1,17 @@
 #include "resources/TextureManager.h"
 
 #include <stdexcept>
+#include <fstream>
+
+const WorldAtlas& TextureManager::getWorldAtlas() {
+    // Load on the render thread. A failed construction leaves the cache empty.
+    if (!world) {
+        std::ifstream manifest("assets/textures/world/world.csv");
+        if (!manifest) throw std::runtime_error("Cannot open assets/textures/world/world.csv");
+        world.emplace(manifest);
+    }
+    return *world;
+}
 
 const sf::Font& TextureManager::getFont() {
     if (!fontLoaded) {
