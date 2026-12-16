@@ -463,7 +463,7 @@ struct GameTests {
         click(450);
         CHECK(!play.preview && play.map.get() == map && play.seed == 43 && play.level == Difficulty::Hard);
         auto& ui = *play.gameplayUI;
-        ui.mousePos = ui.waveIconSprite.getPosition() + sf::Vector2f(5,5);
+        ui.mousePos = {ui.waveButton.left+5,ui.waveButton.top+5};
         ui.mouseLeftPressedLastFrame = ui.mouseLeftPressed;
         ui.mouseLeftPressed = true;
         ui.checkWaveButton();
@@ -471,7 +471,7 @@ struct GameTests {
         CHECK(play.waveManager->getWaveNumber() == 0 && play.waveManager->getEnemies().empty());
         purchases(play);
         CHECK(!play.waveManager->getWaveExists());
-        ui.mousePos = ui.waveIconSprite.getPosition() + sf::Vector2f(5,5);
+        ui.mousePos = {ui.waveButton.left+5,ui.waveButton.top+5};
         ui.mouseLeftPressedLastFrame = false;
         ui.mouseLeftPressed = true;
         ui.checkWaveButton();
@@ -787,10 +787,24 @@ struct GameTests {
         CHECK(path.secondsUntilWave() == 30);
         path.update(15.f);
         fresh.gameplayUI->update(fresh.towers);
-        CHECK(fresh.gameplayUI->timeFill.getScale().x == 0.5f);
-        const auto track = fresh.gameplayUI->timeTrack.getGlobalBounds();
-        CHECK(track.left + track.width/2 == static_cast<float>(game.window.getView().getSize().x)/2);
-        CHECK(fresh.gameplayUI->countdown.getPosition().x == track.left + track.width/2);
+        CHECK(path.remainingFraction()==0.5f && path.secondsUntilWave()==15);
+        const auto track = fresh.gameplayUI->waveTrack;
+        const auto button = fresh.gameplayUI->waveButton;
+        CHECK(track.left+track.width/2 == button.left+button.width/2);
+        CHECK(track.top > button.top+button.height);
+        sf::RenderTexture timer;
+        CHECK(timer.create(1296,720));
+        auto checkTimer = [&](const char* name) {
+            timer.clear();
+            fresh.render(&timer);
+            timer.display();
+            const auto image = timer.getTexture().copyToImage();
+            if (std::getenv("TD_GUI_CAPTURE")) CHECK(image.saveToFile(name));
+            return image;
+        };
+        const auto half = checkTimer("hud-intermission.png");
+        CHECK(half.getPixel(1090,697)==ui::theme::gold);
+        CHECK(half.getPixel(1200,697)!=ui::theme::gold);
         fresh.gameplayUI->mouseLeftPressed = true;
         fresh.gameplayUI->mouseRightPressed = true;
         fresh.gameplayUI->pollInput(false);
@@ -798,7 +812,9 @@ struct GameTests {
         CHECK(fresh.gameplayUI->cursorPosition().x < 0);
         path.update(14.5f);
         fresh.gameplayUI->update(fresh.towers);
-        CHECK(fresh.gameplayUI->displayedSeconds == 1 && !path.getWaveExists());
+        CHECK(path.secondsUntilWave()==1 && !path.getWaveExists());
+        const auto last = checkTimer("hud-last-second.png");
+        CHECK(last.getPixel(1052,697)==ui::theme::bad);
         path.update(0.5f);
         CHECK(path.getWaveNumber() == 2 && path.getWaveExists() && path.secondsUntilWave() == 0);
         for (auto& unit : path.getEnemies()) unit->setAlive(false);
@@ -1087,7 +1103,7 @@ struct GameTests {
             target.display();
             CHECK(target.getTexture().copyToImage().saveToFile(file));
         };
-        click({545,550});
+        click({265,551});
         CHECK(ui.trapTab && !ui.placing());
         CHECK(!field.place(0,Barricade,w.enemies));
         CHECK(!field.place(route.size()-1,Barricade,w.enemies));
@@ -1120,8 +1136,8 @@ struct GameTests {
         CHECK(ui.inspectTrap(route[2]) && ui.showingTrap());
         capture("barricade.png");
         CHECK(ui.inspectTrap(route[2]) && !ui.showingTrap());
-        click({330,585});
-        click({350,550});
+        click({305,595});
+        click({100,551});
         CHECK(!ui.trapTab && !ui.placing() && budget == play.player->getCoins());
         w.startNewWave();
         constexpr float step = static_cast<float>(balance::tick);
@@ -1464,7 +1480,8 @@ struct GameTests {
         shoot(b);
         auto after = renderPanel();
         bool changed = false;
-        for (unsigned y=389; y<413; ++y)
+        // The kills row is centered at statsTop (46) + 248.
+        for (unsigned y=284; y<304; ++y)
             for (unsigned x=705; x<875; ++x)
                 changed |= before.getPixel(x,y) != after.getPixel(x,y);
         CHECK(changed && play.upgradeUI.inspecting());
@@ -1631,10 +1648,12 @@ struct GameTests {
                     int represented = 0;
                     for (auto& heart : ui.healthSprites) {
                         auto b = heart.getGlobalBounds();
-                        CHECK(b.width > 0 && b.left+b.width < 320 && b.top+b.height < 720);
-                        if (heart.getTexture() == &game.textureManager.getTexture("HPfull")) represented += 2;
-                        else if (heart.getTexture() == &game.textureManager.getTexture("HPhalf")) ++represented;
-                        else CHECK(heart.getTexture() == &game.textureManager.getTexture("HPnull"));
+                        CHECK(b.width > 0 && b.left>=159 && b.left+b.width<=291 && b.top>=0 && b.top+b.height<=39);
+                        const auto& icons = game.textureManager.getUIAtlas()[Sheet::General];
+                        CHECK(heart.getTexture()==&icons.texture());
+                        if (heart.getTextureRect()==icons.at("heart").rect) represented += 2;
+                        else if (heart.getTextureRect()==icons.at("half").rect) ++represented;
+                        else CHECK(heart.getTextureRect()==icons.at("empty").rect);
                     }
                     CHECK(represented == hp);
                     p.decreaseHealth(1);
@@ -1701,7 +1720,7 @@ struct GameTests {
         CHECK(p.apply({Discount,2}) && p.price(50) == 45);
         CHECK(p.apply({Income,1}));
         ui.update(play.towers);
-        CHECK(ui.prices[0] == 45 && ui.turretCostText[0].getString() == "45");
+        CHECK(ui.prices[0] == 45 && ui.priceLabels[0] == "45");
         CHECK(ui.healthSprites.size() == 6);
         w.startNewWave();
         auto& units = w.getEnemies();
@@ -1773,7 +1792,7 @@ struct GameTests {
         CHECK(play.upgradeUI.inspecting());
         click(160,70);
         CHECK(play.upgradeUI.inspecting());
-        click(1208,527);
+        click(1208,393);
         capture("stats-page-two");
         click(1226,84);
         CHECK(!play.upgradeUI.inspecting());
@@ -1785,9 +1804,9 @@ struct GameTests {
         CHECK(ui.healthSprites.size() == (hpLimit+1)/2);
         for (const auto& heart : ui.healthSprites) {
             auto b = heart.getGlobalBounds();
-            CHECK(b.left+b.width < 320 && b.top+b.height < 720);
+            CHECK(b.left>=159 && b.left+b.width<=291 && b.top>=0 && b.top+b.height<=39);
         }
-        CHECK(ui.healthSprites.back().getTexture() == &game.textureManager.getTexture("HPnull"));
+        CHECK(ui.healthSprites.back().getTextureRect()==game.textureManager.getUIAtlas()[Sheet::General].at("empty").rect);
         play.showGlobals = true;
         capture("upgrade-globals");
         auto& fresh = start();
@@ -2146,6 +2165,51 @@ struct GameTests {
             CHECK(!selected.preview && selected.map->waypoints()==route);
             CHECK(!selected.waveManager->getWaveExists() && selected.towers.empty());
             capture("construction-"+std::to_string(size.x));
+            auto& hud = *selected.gameplayUI;
+            CHECK(hud.waveButton.contains(mapped({1146,620})));
+            CHECK(!hud.waveButton.contains(mapped({1146,674})));
+            CHECK(hud.slotCount()==balance::towers.size());
+            for (std::size_t i=0; i<hud.slotCount(); ++i)
+                CHECK(!hud.slotItem(i).trap && hud.slotItem(i).id==i);
+            const int initialGold = selected.player->getCoins();
+            hud.mousePos = mapped({510,640});
+            hud.mouseLeftPressedLastFrame = true;
+            hud.mouseLeftPressed = false;
+            hud.update(selected.towers);
+            CHECK(!hud.placingTrap && hud.selection==1 && hud.paid==125);
+            hud.mousePos = mapped({265,551});
+            hud.update(selected.towers);
+            CHECK(hud.trapTab && !hud.placing() && selected.player->getCoins()==initialGold);
+            selected.player->decreaseHealth(1);
+            selected.player->increaseScore(123456789);
+            selected.player->decreaseCoins(400);
+            hud.mousePos = mapped({265,551});
+            hud.mouseLeftPressedLastFrame = true;
+            hud.mouseLeftPressed = false;
+            hud.update(selected.towers);
+            CHECK(hud.trapTab && hud.slotCount()==balance::traps.size());
+            for (std::size_t i=0; i<balance::traps.size(); ++i) {
+                CHECK(hud.slotItem(i).trap && hud.slotItem(i).id==i);
+                const auto area = hud.itemBox(i);
+                CHECK(area.contains(mapped({area.left+50,area.top+50})));
+                CHECK(!area.intersects(hud.waveButton));
+                if (i) CHECK(!area.intersects(hud.itemBox(i-1)));
+            }
+            capture("hud-traps-"+std::to_string(size.x));
+            hud.mousePos = mapped({940,626});
+            hud.update(selected.towers);
+            CHECK(hud.selection==5 && hud.paid==0 && !hud.canBuy());
+            capture("hud-shortfall-"+std::to_string(size.x));
+            hud.cancelPurchase();
+            CHECK(selected.player->getCoins()==100);
+            hud.mousePos = mapped({1146,620});
+            hud.mouseLeftPressedLastFrame = false;
+            hud.mouseLeftPressed = true;
+            hud.checkWaveButton();
+            CHECK(selected.waveManager->getWaveNumber()==1);
+            hud.checkWaveButton();
+            CHECK(selected.waveManager->getWaveNumber()==1);
+            capture("hud-wave-"+std::to_string(size.x));
             game.applyTransition({Screen::Menu});
         }
         for (auto size : {sf::Vector2u(1024,768), sf::Vector2u(1920,1080), sf::Vector2u(1296,720)}) {
@@ -2268,7 +2332,15 @@ struct GameTests {
         game.applyTransition({Screen::GameOver, 100, 2, 30});
         CHECK(dynamic_cast<GameOverState&>(*game.activeState).quitButton->contains({650,550}));
         capture("game-over");
-        CHECK(start().returnButton->contains({24,24}));
+        auto& run = start();
+        CHECK(run.menu.contains({24,24}));
+        sf::Event escape{};
+        escape.type = sf::Event::KeyPressed;
+        escape.key.code = sf::Keyboard::Escape;
+        run.handleInput(escape);
+        CHECK(run.paused && run.transition().screen==Screen::Stay);
+        run.handleInput(escape);
+        CHECK(!run.paused && run.transition().screen==Screen::Stay);
         capture("hud");
     }
 

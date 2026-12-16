@@ -62,7 +62,7 @@ Map::Map(Route route, float tw, float th, TextureManager* textures, std::optiona
             const auto roll = variation();
             const sf::FloatRect cell(float(x)*tw, float(y)*th, tw, th);
             auto visible = cell;
-            if (field && !cell.intersects(*field,visible)) continue;
+            const bool inside = !field || cell.intersects(*field,visible);
             std::string name;
             if (road(grid[y][x])) {
                 name = (roll % 2 ? "roadA" : "roadB") + std::to_string(roadMask(*this,float(x),float(y)));
@@ -71,7 +71,10 @@ Map::Map(Route route, float tw, float th, TextureManager* textures, std::optiona
                 const auto variant = roll % 32;
                 name = "grass" + std::to_string(variant < 4 ? variant + 4 : variant % 4);
             }
-            appendTile(terrain, cell, visible, terrainAtlas.at(name).rect);
+            const auto rect = terrainAtlas.at(name).rect;
+            if (inside) appendTile(terrain,cell,visible,rect);
+            // Complete boundary tiles behind the clipped preview geometry during play.
+            if (field && (!inside || cell!=visible)) appendTile(edges,cell,cell,rect);
         }
     }
 }
@@ -132,6 +135,7 @@ sf::Vector2f Map::getTilePosition(float x, float y) const
     return sf::Vector2f(x * this->widthTile + this->widthTile / 2.0f, y * this->heightTile + this->heightTile / 2.0f);
 }
 
-void Map::render(sf::RenderTarget* target) const {
+void Map::render(sf::RenderTarget* target, bool extend) const {
+    if (extend) target->draw(edges,&terrainAtlas.texture());
     target->draw(terrain, &terrainAtlas.texture());
 }

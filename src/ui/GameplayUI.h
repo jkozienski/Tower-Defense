@@ -22,28 +22,14 @@ class GameplayUI {
     friend struct GameTests;
 private:
     const sf::Font& font;
-    int displayedCoins = -1;
     int displayedHealth = -1;
-    int displayedWave = -1;
-    int displayedSeconds = 0;
-    sf::Text countdown;
-    sf::VertexArray hourglass{sf::Quads};
-    sf::RectangleShape timeTrack{{246.f, 12.f}};
-    sf::RectangleShape timeFill{{240.f, 6.f}};
-    int displayedScore = -1;
-    sf::Text playerCoinsText;
-    sf::Text coinAmount;
-    sf::Text playerHealthText;
-    sf::Text waveNumberText;
-    sf::Text startGameText;
-    sf::Text waveNumber;
-    sf::Text playerScore;
-    sf::Text scoreText;
-    std::vector<sf::Text> turretCostText;
-
-    sf::Sprite coinSprite;
     std::vector<sf::Sprite> healthSprites;
-    sf::Sprite waveIconSprite;
+    std::array<sf::String,3> priceLabels;
+    const sf::FloatRect waveButton{1026,586,252,65};
+    const sf::FloatRect waveStatus{1026,658,252,42};
+    const sf::FloatRect waveTrack{1036,689,232,16};
+    sf::FloatRect tabBox(bool traps) const;
+    void drawWave(sf::RenderTarget& target) const;
 
     sf::RenderWindow* window;
     sf::Vector2i TEMPmousePos;
@@ -61,12 +47,15 @@ private:
     SoundManager* soundManager;
     std::array<sf::Sprite, 3> menuTowers;
     std::array<sf::Sprite,balance::traps.size()> trapIcons, trapActive, trapCooling;
-    bool trapTab = false;
+    bool trapTab = false, placingTrap = false;
+    struct Item { bool trap; std::size_t id; };
+    std::size_t slotCount() const { return trapTab ? trapIcons.size() : menuTowers.size(); }
+    Item slotItem(std::size_t slot) const { return {trapTab,slot}; }
     std::size_t inspectedTrap = 0;
     void initTrapIcons();
     void drawShop(sf::RenderTarget& target) const;
     sf::FloatRect itemBox(std::size_t i) const;
-    int itemPrice(std::size_t i) const;
+    int itemPrice(Item item) const;
     sf::FloatRect infoBox(std::size_t i) const;
     std::optional<std::size_t> selection;
     sf::Sprite preview, previewTop;
@@ -83,14 +72,9 @@ private:
 
     std::unique_ptr<Tower> createTower(std::size_t index) const;
 
-    bool isHoveringIcon=false;
-
-    void initTexts();
     std::array<int,3> prices = upgrades::prices;
     int paid = 0;
     void initTurretSprites();
-    void initCoinSprite();
-    void initWaveSprite();
 
 public:
     GameplayUI(sf::RenderWindow* renderWindow,TextureManager* texturesIn, SoundManager* audio,WaveManager* waves, Player* owner, Map* levelMap);
@@ -105,6 +89,7 @@ public:
     void checkWaveButton();
 
     bool placing() const { return selection.has_value(); }
+    bool shortOfGold() const { return selection && player->getCoins()+paid < itemPrice({placingTrap,*selection}); }
     void cancelPurchase();
     bool inspectTrap(sf::Vector2f pos);
     bool showingTrap() const { return inspectedTrap != 0; }
@@ -116,7 +101,6 @@ public:
     void pollInput(bool enabled);
     [[nodiscard]] sf::Vector2f cursorPosition() const { return mousePos; }
     void update(std::vector<std::unique_ptr<Tower>>& towers, float dt = 0.f);
-    void renderOverlay(sf::RenderTarget* target);
-    void render(sf::RenderTarget* target);
+    void render(sf::RenderTarget& target, bool globals) const;
 
 };

@@ -14,7 +14,7 @@ protected:
 
     std::vector<std::vector<char>> grid;
     const SpriteAtlas& terrainAtlas;
-    sf::VertexArray terrain{sf::Quads};
+    sf::VertexArray terrain{sf::Quads}, edges{sf::Quads};
     std::vector<sf::Vector2f> points;
     std::vector<double> distances;
     int pathDistance = 0;
@@ -48,5 +48,5 @@ public:
     const std::vector<std::vector<char>>& getGrid() const;
     sf::Vector2f getTilePosition(float x, float y) const;
 
-    void render(sf::RenderTarget* target) const;
+    void render(sf::RenderTarget* target, bool extend = false) const;
 };

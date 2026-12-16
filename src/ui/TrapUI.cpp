@@ -63,42 +63,51 @@ void GameplayUI::initTrapIcons() {
     trapActive[static_cast<std::size_t>(Barricade)].setColor({255,145,120});
 }
 
-constexpr float shopX = 316.f;
-sf::FloatRect GameplayUI::itemBox(std::size_t i) const {
-    return {shopX+107.f*static_cast<float>(i%3),577.f+64.f*static_cast<float>(i/3),104,trapTab ? 61.f : 125.f};
+sf::FloatRect GameplayUI::tabBox(bool traps) const {
+    return {traps ? 187.f : 12.f,531,174,43};
 }
 
-int GameplayUI::itemPrice(std::size_t i) const {
-    return trapTab ? player->price(balance::traps[i].price) : prices[i];
+sf::FloatRect GameplayUI::itemBox(std::size_t i) const {
+    const float step = 1000.f/float(trapIcons.size());
+    const float left = 12.f+(1000.f-step*float(slotCount()))/2;
+    return {left+step*float(i),581,step-7,128};
+}
+
+int GameplayUI::itemPrice(Item item) const {
+    return item.trap ? player->price(balance::traps[item.id].price) : prices[item.id];
 }
 
 void GameplayUI::drawShop(sf::RenderTarget& out) const {
-    for (int i=0; i<2; ++i) {
-        const float x = shopX+161.f*static_cast<float>(i);
-        const bool active = trapTab == (i==1);
-        box(out,{x,539,157,34},active ? sf::Color(161,110,73) : sf::Color(62,37,29));
-        center(out,font,i ? "TRAPS" : "TOWERS",x+79,556,18,active ? gold : sf::Color::White,146);
+    ui::Canvas c(out,textureManager->getUIAtlas(),font);
+    for (bool traps : {false,true}) {
+        const auto tab = tabBox(traps);
+        const auto state = traps==trapTab ? ui::State::Selected :
+            tab.contains(mousePos) ? ui::State::Hover : ui::State::Normal;
+        c.tab(tab,traps ? "Traps" : "Towers",state);
     }
-    for (std::size_t i=0; i<(trapTab ? trapIcons.size() : menuTowers.size()); ++i) {
-        const auto area = itemBox(i);
-        const auto x=area.left, y=area.top;
-        box(out,area,selection==i || area.contains(mousePos) ? sf::Color(124,79,51) : sf::Color(66,40,31,239));
-        sf::Sprite coin(textureManager->getTexture("Coin"));
-        if (trapTab) {
-            sf::Sprite icon(trapIcons[i]);
-            icon.scale(.84f,.84f);
-            icon.setPosition(x+22,y+22);
+    for (std::size_t slot=0; slot<slotCount(); ++slot) {
+        const auto item = slotItem(slot);
+        const auto [trap,i] = item;
+        const auto area = itemBox(slot);
+        const bool selected = selection==i && placingTrap==trap;
+        const bool available = player->getCoins()+paid>=itemPrice(item);
+        const auto color = selected || area.contains(mousePos) ? ui::theme::gold : ui::theme::paper;
+        const float mid = area.left+area.width/2;
+        c.panel(area,9);
+        if (trap) {
+            auto icon = trapIcons[i];
+            icon.scale(1.3f,1.3f);
+            icon.setPosition(mid,area.top+38);
             out.draw(icon);
-            coin.setPosition(x+43,y+13);
-            center(out,font,std::to_string(itemPrice(i)),x+79,y+20,14,gold,42);
-            center(out,font,balance::traps[i].name,x+52,y+48,12,sf::Color::White,100);
-        } else {
-            out.draw(menuTowers[i]);
-            center(out,font,Tower::art[i].name,x+52,y+87,15,sf::Color::White,100);
-            coin.setPosition(x+19,y+103);
-            out.draw(turretCostText[i]);
-        }
-        out.draw(coin);
+        } else out.draw(menuTowers[i]);
+        c.text({area.left+5,area.top+65,area.width-10,28},
+               trap ? balance::traps[i].name : Tower::art[i].name,15,color);
+        c.icon({Sheet::General,"coin"},{mid-35,area.top+92,25,25});
+        c.text({mid-7,area.top+92,49,25},trap ? sf::String(std::to_string(itemPrice(item))) : priceLabels[i],
+               15,available ? ui::theme::gold : ui::theme::bad,true);
+        if (selected || area.contains(mousePos))
+            c.icon({Sheet::Hud,selected ? (available ? "valid" : "invalid") : "corners"},
+                   {mid-34,area.top+2,68,68});
     }
 }
 
@@ -146,15 +155,13 @@ bool GameplayUI::inspectTrap(sf::Vector2f pos) {
 }
 
 void GameplayUI::drawInfo(sf::RenderTarget& out) const {
-    auto panel = [&](sf::FloatRect area) {
-        drawWoodPanel(out,textureManager->getTexture("GameStateBG"),area,gold);
-        box(out,{area.left+10,area.top+10,area.width-20,area.height-20},{46,25,18,224});
-    };
-    for (std::size_t i=0; i<(trapTab ? trapIcons.size() : menuTowers.size()); ++i) {
-        if (!itemBox(i).contains(mousePos)) continue;
-        panel({208,362,548,156});
+    ui::Canvas c(out,textureManager->getUIAtlas(),font);
+    for (std::size_t slot=0; slot<slotCount(); ++slot) {
+        if (inspectedTrap || !itemBox(slot).contains(mousePos)) continue;
+        const auto [trap,i] = slotItem(slot);
+        c.panel({208,362,548,156},18);
         std::string title, effect, detail;
-        if (trapTab) {
+        if (trap) {
             const auto& s = balance::traps[i];
             title = s.name;
             effect = description(i,waveManager->traps);
@@ -168,7 +175,7 @@ void GameplayUI::drawInfo(sf::RenderTarget& out) const {
                      decimal(1000.f*player->globals().factor(upgrades::Speed)/static_cast<float>(s.delayMs))+"/s";
             detail = "Fires at one enemy in range";
         }
-        center(out,font,title+"   "+std::to_string(itemPrice(i))+" coins",482,400,20,gold,508);
+        center(out,font,title+"   "+std::to_string(itemPrice({trap,i}))+" coins",482,400,20,gold,508);
         center(out,font,effect,482,444,17,sf::Color::White,510);
         center(out,font,detail,482,484,16,sf::Color::White,510);
         return;
@@ -177,7 +184,7 @@ void GameplayUI::drawInfo(sf::RenderTarget& out) const {
     const auto& t = *waveManager->traps.at(inspectedTrap);
     const auto& s = balance::trap(t.kind);
     const auto area = infoBox(inspectedTrap);
-    panel(area);
+    c.panel(area,18);
     const float x=area.left+270;
     auto row = [&](const std::string& str, float y) {
         center(out,font,str,x,area.top+y,17,sf::Color::White,496);

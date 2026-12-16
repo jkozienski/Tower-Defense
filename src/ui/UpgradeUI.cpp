@@ -114,8 +114,6 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
             outline.setOutlineColor(box.contains(cursor) ? sf::Color::White : gold);
             out.draw(outline);
         }
-    } else {
-        label(out,"G - Upgrades",1144,23,16,gold);
     }
 
     const float x = cursor.x < 648 ? 956.f : 340.f;
@@ -153,6 +151,9 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
 }
 
 namespace {
+constexpr float statsTop = 46;
+const sf::FloatRect statsClose{524,6,54,48}, previousPage{394,328,48,38}, nextPage{510,328,48,38};
+constexpr float statsHeight = 472;
 float panelLeft(const Tower& tower) {
     return tower.footprint().left < 624 ? 676.f : 36.f;
 }
@@ -171,11 +172,11 @@ bool UpgradeUI::inspect(sf::Vector2f pos, const UpgradeDraft::Towers& towers) {
             closeStats();
             return true;
         }
-        const sf::Vector2f p = pos - sf::Vector2f(panelLeft(tower),52);
-        if (sf::FloatRect(0,0,584,644).contains(p)) {
-            if (sf::FloatRect(524,6,54,54).contains(p)) closeStats();
-            else if (sf::FloatRect(394,452,48,44).contains(p) && page) --page;
-            else if (sf::FloatRect(510,452,48,44).contains(p) &&
+        const sf::Vector2f p = pos - sf::Vector2f(panelLeft(tower),statsTop);
+        if (sf::FloatRect(0,0,584,statsHeight).contains(p)) {
+            if (statsClose.contains(p)) closeStats();
+            else if (previousPage.contains(p) && page) --page;
+            else if (nextPage.contains(p) &&
                      (page+1)*pageSize < tower.upgradesTaken().size()) ++page;
             return true;
         }
@@ -192,14 +193,9 @@ bool UpgradeUI::inspect(sf::Vector2f pos, const UpgradeDraft::Towers& towers) {
 
 void UpgradeUI::renderStats(sf::RenderTarget& out, const Tower& tower, std::size_t index) const {
     const float left = panelLeft(tower);
-    constexpr float top = 52;
-    drawWoodPanel(out,assets.getTexture("GameStateBG"),{left,top,584,644},gold);
-    auto block = [&](float y, float height) {
-        sf::RectangleShape bg({552,height});
-        bg.setPosition(left+16,top+y);
-        bg.setFillColor({53,31,23,238});
-        out.draw(bg);
-    };
+    constexpr float top = statsTop;
+    ui::Canvas c(out,assets.getUIAtlas(),font);
+    c.panel({left,top,584,statsHeight},16);
     auto line = [&](const std::string& str, float x, float y, unsigned size = 16,
                     sf::Color color = sf::Color::White, bool right = false, float width = 365.f) {
         sf::Text text(str,font,size);
@@ -220,23 +216,21 @@ void UpgradeUI::renderStats(sf::RenderTarget& out, const Tower& tower, std::size
     out.draw(icon);
     line(std::string(model.name)+" Tower",80,25,22,gold);
     line("Tower " + std::to_string(index+1) + "   Built for wave " + std::to_string(tower.builtForWave()),80,52,14);
-    line("X",540,32,24);
-    block(72,166);
-    line("Attributes",30,93,18,gold);
+    c.icon({Sheet::General,"close"},{left+532,top+12,36,36});
+    line("Attributes",30,79,17,gold);
     const float damage = static_cast<float>(tower.hitHundredths())/100.f;
     const float rate = 1.f/tower.interval();
     const int chance = tower.local()[Critical];
-    auto attribute = [&](const char* title, float y, const std::string& stat) {
-        line(title,30,y);
-        line(stat,552,y,16,sf::Color::White,true);
+    auto attribute = [&](const char* title, float x, float y, const std::string& stat) {
+        line(title,x,y,15);
+        line(stat,x+248,y,15,ui::theme::paper,true,104);
     };
-    attribute("Damage",121,number(damage));
-    attribute("Attack speed",147,number(rate)+"/s");
-    attribute("DPS",171,number(damage*rate*(1.f+static_cast<float>(chance*(tower.criticalPercent()-100))/10000.f)));
-    attribute("Range",195,number(tower.radius())+" px");
-    attribute("Critical chance",219,std::to_string(chance)+"%");
-    block(248,196);
-    line("Combat Statistics",30,269,18,gold);
+    attribute("Damage",30,105,number(damage));
+    attribute("Attack speed",30,128,number(rate)+"/s");
+    attribute("DPS",30,151,number(damage*rate*(1.f+static_cast<float>(chance*(tower.criticalPercent()-100))/10000.f)));
+    attribute("Range",308,105,number(tower.radius())+" px");
+    attribute("Critical chance",308,128,std::to_string(chance)+"%");
+    line("Combat Statistics",30,179,17,gold);
     const auto& stats = tower.stats();
     auto cell = [&](const std::string& str, float x, float y, sf::Color color = sf::Color::White) {
         line(str,x,y,15,color,false,250);
@@ -244,34 +238,34 @@ void UpgradeUI::renderStats(sf::RenderTarget& out, const Tower& tower, std::size
     const auto& m = tower.local();
     const auto infusion = m.infusion();
     cell(infusion == Count ? "No element" : std::string(definitions[infusion].name)+" "+
-         std::to_string(m.chance())+"%",30,297,art::tint(m.element()));
-    cell("Element DMG "+damageTotal(stats.elementalHundredths),308,297);
-    cell("Reactions "+std::to_string(stats.reactions),30,323);
-    cell("Reaction DMG "+damageTotal(stats.reactionHundredths),308,323);
-    cell("Kills "+std::to_string(stats.kills),30,349);
-    cell("Total Damage "+damageTotal(stats.damageHundredths),308,349,{255,150,95});
-    cell("Shots Fired "+std::to_string(stats.shots),30,375);
-    cell("Critical Hits "+std::to_string(stats.criticalHits),308,375,gold);
-    cell("Coins Earned "+std::to_string(stats.coins),30,401,gold);
-    cell("Waves Survived "+std::to_string(tower.wavesSurvived()),308,401);
+         std::to_string(m.chance())+"%",30,204,art::tint(m.element()));
+    cell("Element DMG "+damageTotal(stats.elementalHundredths),308,204);
+    cell("Reactions "+std::to_string(stats.reactions),30,226);
+    cell("Reaction DMG "+damageTotal(stats.reactionHundredths),308,226);
+    cell("Kills "+std::to_string(stats.kills),30,248);
+    cell("Total Damage "+damageTotal(stats.damageHundredths),308,248,{255,150,95});
+    cell("Shots Fired "+std::to_string(stats.shots),30,270);
+    cell("Critical Hits "+std::to_string(stats.criticalHits),308,270,gold);
+    cell("Coins Earned "+std::to_string(stats.coins),30,292,gold);
+    cell("Waves Survived "+std::to_string(tower.wavesSurvived()),308,292);
     line("Bonus DMG +"+std::to_string(m[ElementalDamage])+"%    Reaction +"+
          std::to_string(m[ReactionDamage])+"%    Duration +"+std::to_string(m[EffectDuration])+"%",
-         30,426,14,colors[0],false,518);
-    block(454,174);
+         30,314,14,colors[0],false,518);
+
     const auto& cards = tower.upgradesTaken();
-    line("Upgrades ("+std::to_string(cards.size())+")",30,475,18,gold);
-    if (cards.empty()) line("No upgrades yet",30,522,16,colors[0]);
+    line("Upgrades ("+std::to_string(cards.size())+")",30,347,18,gold);
+    if (cards.empty()) line("No upgrades yet",30,379,16,colors[0]);
     if (cards.size() > pageSize) {
         const auto pages = (cards.size()+pageSize-1)/pageSize;
-        if (page) line("<",407,475,20,gold);
-        label(out,std::to_string(page+1)+"/"+std::to_string(pages),left+476,top+475,14);
-        if (page+1 < pages) line(">",526,475,20,gold);
+        if (page) line("<",407,347,20,gold);
+        label(out,std::to_string(page+1)+"/"+std::to_string(pages),left+476,top+347,14);
+        if (page+1 < pages) line(">",526,347,20,gold);
     }
     for (std::size_t i=page*pageSize; i<std::min(cards.size(),(page+1)*pageSize); ++i) {
         const auto& item = cards[i];
         const auto kind = item.card.kind;
         const auto color = colors[item.card.rarity];
-        const float y = 520+static_cast<float>(i%pageSize)*40;
+        const float y = 379+static_cast<float>(i%pageSize)*30;
         sf::RectangleShape stripe({4,26});
         stripe.setPosition(left+30,top+y-13);
         stripe.setFillColor(color);

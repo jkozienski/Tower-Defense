@@ -21,7 +21,7 @@ GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn,
       startButton(font,{898,564,276,84},"Start Game",17),
       back(font,{102,564,214,84},"Return",17),
       upgradeUI(*texturesIn), preferences(std::move(settings)),
-      menu(font,{52,0,124,44},"Menu",26,sf::Color::Yellow),
+      menu(font,{5,1,145,37},"Menu",17,sf::Color::Yellow),
       resume(font,{394,226,508,60},"Resume",34,sf::Color::White),
       numbers(font,{354,302,588,60},"",28,sf::Color::White),
       quieter(font,{422,378,62,60},"-",38,sf::Color::Yellow),
@@ -33,11 +33,6 @@ GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn,
     if (std::ifstream(preferences) >> enabled && (enabled == 0 || enabled == 1))
         damageText.setEnabled(enabled != 0);
     updateLabels();
-    prepareBackground("GameStateBG");
-
-	this->returnButton = std::make_unique<MenuUI>(font, sf::FloatRect(0,0,48,48), "X", 42);
-
-
 
     seed = std::random_device{}();
     if (const char* value = std::getenv("TD_SEED")) {
@@ -102,16 +97,7 @@ void GameState::update(const float& dt)
         for (auto* control : {&resume,&numbers,&quieter,&louder,&leave}) control->update(mousePos);
         return;
     }
-    if (!preview) {
-        menu.update(mousePos);
-        returnButton->update(mousePos);
-    }
-	if (!preview && returnButton->isPressed()) {
-		this->soundManager->getSound("ButtonClick").play();
-
-		next = {Screen::Menu};
-	}
-
+    if (!preview) menu.update(mousePos);
 
     if (preview) {
         difficulty.update(mousePos);
@@ -171,10 +157,9 @@ void GameState::render(sf::RenderTarget* target)
         drawPreview(*target);
         return;
     }
-    target->draw(background);
-    returnButton->render(target);
+    ui::Canvas c(*target,textureManager->getUIAtlas(),font);
+    target->clear(ui::theme::ground);
     drawBattlefield(*target);
-    if (debug && map) target->draw(diagnostics);
 
     gameplayUI->drawTraps(*target);
     for (std::size_t i=0; i<towers.size(); ++i)
@@ -187,23 +172,52 @@ void GameState::render(sf::RenderTarget* target)
     }
     damageText.drawEffects(*target,textureManager->getWorldAtlas());
 
-    if (!draft->active()) gameplayUI->render(target);
     if (gameplayUI->placing()) gameplayUI->renderPlacement(*target);
     else for (const auto& enemy : waveManager->getEnemies()) enemy->drawHealthOnHover(*target, mousePos);
     damageText.render(*target);
-    if (!draft->active()) gameplayUI->renderOverlay(target);
-    if (!gameplayUI->placing() && !gameplayUI->showingTrap()) upgradeUI.render(*target,mousePos,*draft,towers,*player,waveManager->choices(),showGlobals);
-    if (!draft->active()) gameplayUI->drawInfo(*target);
-    menu.render(target);
-    if (rewardTime>0 || progression.failed()) {
-        const auto text = progression.failed() ? "Progress not saved" :
-            "+"+std::to_string(rewardAmount)+" CP";
-        MenuUI notice(font,{420,4,456,40},text,24,progression.failed() ?
-                      sf::Color(255,154,117) : sf::Color(117,238,255));
-        drawWoodPanel(*target,textureManager->getTexture("GameStateBG"),{420,4,456,40},{71,42,30});
-        notice.render(target);
+    c.panel({0,0,1296,39},8);
+    c.panel({0,570,1296,150},11);
+    menu.renderButton(c,ui::Tone::Wood);
+    c.icon({Sheet::General,"menu"},{13,5,29,29});
+    if (!draft->active()) {
+        gameplayUI->render(*target,showGlobals && !gameplayUI->placing());
+        drawHudStatus(c);
     }
+    if (!gameplayUI->placing() && !gameplayUI->showingTrap()) upgradeUI.render(*target,mousePos,*draft,towers,*player,waveManager->choices(),showGlobals);
+    if (draft->active() && (rewardTime>0 || progression.failed())) {
+        const bool failed = progression.failed();
+        c.text({493,0,310,38},failed ? "Progress not saved" : "+"+std::to_string(rewardAmount)+" CP",
+               ui::theme::body,failed ? ui::theme::bad : sf::Color(119,236,255));
+    }
+    if (!draft->active() && !upgradeUI.inspecting() && !showGlobals)
+        gameplayUI->drawInfo(*target);
     if (paused) renderPause(*target);
+}
+
+void GameState::drawHudStatus(const ui::Canvas& c) const {
+    const ui::Box message{385,535,600,35};
+    if (!debug && !progression.failed() && rewardTime<=0 && !gameplayUI->placing() &&
+        !upgradeUI.inspecting() && !gameplayUI->showingTrap() && !player->globals()[upgrades::Discount]) return;
+    c.panel(message,7);
+    if (progression.failed()) {
+        c.text(message,"Progress not saved",16,ui::theme::bad);
+    } else if (rewardTime>0) {
+        c.text(message,"+"+std::to_string(rewardAmount)+" CP",16,sf::Color(119,236,255));
+    } else if (debug) {
+        c.text(message,diagnostics,16,ui::theme::gold);
+    } else if (gameplayUI->shortOfGold()) {
+        c.text(message,"Not enough gold   /   Esc to cancel",15,ui::theme::bad);
+    } else if (gameplayUI->placing()) {
+        c.text(message,"Esc / Right click to cancel",16,ui::theme::gold);
+    } else if (upgradeUI.inspecting() || gameplayUI->showingTrap()) {
+        c.text(message,"Esc to close details",16);
+    } else {
+        const int discount = player->globals()[upgrades::Discount];
+        if (discount) {
+            c.icon({Sheet::Combat,"discount"},{505,536,32,32});
+            c.text(message,"Build cost -"+std::to_string(discount)+"%",16,ui::theme::good);
+        }
+    }
 }
 
 void GameState::positionStructures() {
@@ -311,6 +325,13 @@ void GameState::updateLabels() {
     volume.setLabel("Audio " + std::to_string(std::lround(soundManager->getSound("Cancel").getVolume())) + "%");
 }
 
+void GameState::pauseGame() {
+    paused = true;
+    pauseClock.restart();
+    gameplayUI->pollInput(false);
+    soundManager->getSound("ButtonClick").play();
+}
+
 void GameState::unpause() {
     pausedTime += pauseClock.getElapsedTime();
     paused = false;
@@ -364,7 +385,9 @@ void GameState::handleInput(sf::Event& e) {
         if (gameplayUI && gameplayUI->placing()) gameplayUI->cancelPurchase();
         else if (gameplayUI && gameplayUI->showingTrap()) gameplayUI->closeTrap();
         else if (upgradeUI.inspecting()) upgradeUI.closeStats();
-        else next = {Screen::Menu};
+        else if (preview) next = {Screen::Menu};
+        else if (showGlobals) showGlobals = false;
+        else pauseGame();
         return;
     }
     if (e.type == sf::Event::KeyReleased && e.key.code == sf::Keyboard::F3) debug = !debug;
@@ -377,10 +400,7 @@ void GameState::handleInput(sf::Event& e) {
     if (e.type != sf::Event::MouseButtonPressed || e.mouseButton.button != sf::Mouse::Left) return;
     if (!preview) {
         if (menu.contains(window->mapPixelToCoords({e.mouseButton.x,e.mouseButton.y}))) {
-            paused = true;
-            pauseClock.restart();
-            gameplayUI->pollInput(false);
-            soundManager->getSound("ButtonClick").play();
+            pauseGame();
             return;
         }
         if (!draft->active() && !gameplayUI->placing()) {
@@ -415,7 +435,7 @@ void GameState::handleInput(sf::Event& e) {
 
 void GameState::drawBattlefield(sf::RenderTarget& target) {
     if (!map) return;
-    map->render(&target);
+    map->render(&target,!preview);
     if (preview || !gameplayUI->placing()) drawDecorations(target);
     target.draw(cave);
     target.draw(gate);
@@ -458,11 +478,7 @@ void GameState::drawPreview(sf::RenderTarget& target) {
 }
 
 void GameState::buildOverlay() {
-    const auto source = fromFile ? std::string("map.txt") : "Seed " + std::to_string(seed);
-    diagnostics = sf::Text(source + "   " + levels[static_cast<int>(level)],font,22);
-    diagnostics.setOutlineThickness(2);
-    diagnostics.setOutlineColor(sf::Color::Black);
-    diagnostics.setPosition(190,7);
+    diagnostics = mapSource + "   " + levels[static_cast<int>(level)];
     arrows.clear();
     const auto& points = map->waypoints();
     auto vertex = [&](sf::Vector2f v) { arrows.append(sf::Vertex(v,sf::Color::Yellow)); };

@@ -21,7 +21,8 @@ private:
     std::uint32_t seed = 0;
     bool fromFile = false, debug = false, preview = true;
     sf::VertexArray arrows{sf::Triangles};
-    sf::Text diagnostics;
+    sf::String diagnostics;
+    void drawHudStatus(const ui::Canvas& c) const;
     MenuUI difficulty, reroll, startButton, back;
     sf::String mapSource, routeLength;
     void regenerate(const MapGenerationConfig& config, const std::string& fallback = "assets/maps/map.txt");
@@ -30,7 +31,7 @@ private:
     void drawBattlefield(sf::RenderTarget& target);
     void buildOverlay();
 
-	std::unique_ptr<MenuUI> returnButton;
+	void pauseGame();
 	std::unique_ptr<Map> map;
     struct Decoration {
         sf::Vector2f cell;
