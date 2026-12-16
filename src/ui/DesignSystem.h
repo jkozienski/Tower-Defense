@@ -54,6 +54,7 @@ public:
     static float sliderValue(Box box, float x);
     void tooltip(Point point, const sf::String& title, const sf::String& detail) const;
     void counter(Box box, Icon id, int value) const;
+    void cardFrame(Box box, Rarity rarity, State state) const;
     void card(Box box, Rarity rarity, Icon id, const sf::String& name,
               const sf::String& effect, State state) const;
     void modal(Box box, const sf::String& title, const sf::String& message) const;

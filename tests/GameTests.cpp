@@ -152,6 +152,21 @@ void testPlayer() {
 struct GameTests {
     Game game{std::filesystem::path{}};
 
+    void captureUpgradeScreen(const std::string& tag) {
+        if (!std::getenv("TD_GUI_CAPTURE")) return;
+        for (auto size : {sf::Vector2u(1024,768),sf::Vector2u(1296,720),
+                          sf::Vector2u(1920,1080),sf::Vector2u(2560,1440)}) {
+            if (size.x>sf::Texture::getMaximumSize()) continue;
+            sf::RenderTexture target;
+            CHECK(target.create(size.x,size.y));
+            Display::fitView(target);
+            target.clear();
+            game.activeState->render(&target);
+            target.display();
+            CHECK(target.getTexture().copyToImage().saveToFile(tag+"-"+std::to_string(size.x)+".png"));
+        }
+    }
+
     GameState& start() {
         game.applyTransition({Screen::Gameplay});
         auto& play = dynamic_cast<GameState&>(*game.activeState);
@@ -1752,11 +1767,34 @@ struct GameTests {
         CHECK(play.draft->cards().size() == 3);
         capture("upgrade-cards");
         const auto saved = play.draft->options;
+        // Fixed visual fixtures. Restore the actual draw before completing the wave.
+        play.mousePos = {648,300};
+        play.draft->options = {{Damage,0},{FireInfusion,1},{Income,2}};
+        captureUpgradeScreen("draft-three");
+        CHECK(!play.upgradeUI.click({464,300},*play.draft,play.towers));
+        CHECK(play.upgradeUI.click({648,300},*play.draft,play.towers));
+        CHECK(play.draft->selected() && play.draft->selected()->kind==FireInfusion);
+        play.draft->target.reset();
+        if (std::getenv("TD_GUI_CAPTURE")) {
+            for (int first=0; first<Count; first+=3) {
+                play.draft->options.clear();
+                for (int k=first; k<std::min(first+3,int(Count)); ++k)
+                    play.draft->options.push_back({static_cast<Kind>(k),k%3});
+                capture("draft-types-"+std::to_string(first));
+            }
+        }
+        play.draft->options = {{ElementalDamage,2},{EffectDuration,0}};
+        capture("draft-two");
+        CHECK(!play.upgradeUI.click({648,300},*play.draft,play.towers));
+        CHECK(w.choices()==2 && !play.draft->selected());
         play.draft->options = {{Damage,2}};
-        CHECK(play.draft->choose(0));
+        capture("draft-one");
+        CHECK(!play.upgradeUI.click({260,300},*play.draft,play.towers));
+        CHECK(play.upgradeUI.click({648,300},*play.draft,play.towers));
         play.mousePos = {160,70};
         const int originalHit = play.towers[1]->hitHundredths();
         capture("tip-upgrade");
+        captureUpgradeScreen("draft-target");
         CHECK(play.towers[1]->hitHundredths()==originalHit && play.draft->selected());
         play.draft->target.reset();
         play.draft->options = saved;
@@ -2283,12 +2321,38 @@ struct GameTests {
         clickPower(1040,290);
         CHECK(profile.balance==26 && profile.levels.values[0]==2);
         capture("power-ups");
-        clickPower(1050,110);
+        captureUpgradeScreen("meta-offense");
+        const auto levels = profile.levels;
+        const auto balanceBefore = profile.balance;
+        profile.balance = 0;
+        profile.levels.values[0] = meta::powers[0].limit;
+        capture("meta-limit");
+        clickPower(1040,290);
+        CHECK(!profile.balance && profile.levels.values[1]==levels.values[1]);
+        profile.balance=balanceBefore;
+        clickPower(1040,195);
+        CHECK(profile.balance==balanceBefore && profile.levels.values[0]==meta::powers[0].limit);
+        profile.levels = levels;
+        clickPower(510,130);
+        capture("meta-defense");
+        clickPower(780,130);
+        capture("meta-economy");
+        clickPower(1050,130);
         clickPower(1040,195);
         CHECK(profile.balance==25 && profile.levels.bonus(meta::Power::Element)==3);
         capture("power-elements");
         clickPower(1020,650);
         capture("power-confirm");
+        captureUpgradeScreen("meta-reset");
+        clickPower(1040,195);
+        CHECK(profile.balance==25);
+        sf::Event dismiss{};
+        dismiss.type=sf::Event::KeyPressed;
+        dismiss.key.code=sf::Keyboard::Escape;
+        game.activeState->handleInput(dismiss);
+        clickPower(800,408);
+        CHECK(profile.balance==25 && game.activeState->transition().screen==Screen::Stay);
+        clickPower(1020,650);
         clickPower(520,408);
         CHECK(profile.balance==25);
         clickPower(1020,650);

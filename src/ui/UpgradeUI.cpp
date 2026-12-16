@@ -10,10 +10,42 @@ const sf::Color gold(255,215,49);
 const sf::Color colors[] = {{194,194,194},{65,169,255},{203,104,255}};
 const char* tiers[] = {"Common","Rare","Epic"};
 
-std::string value(Card card) {
-    const std::string sign = card.kind == Discount ? "-" : "+";
-    return sign + std::to_string(card.amount()) +
-           (card.kind == Heal || card.kind == Capacity ? " HP" : card.kind == Critical ? " pp" : "%");
+struct CardInfo {
+    ui::Icon icon;
+    const char* effect;
+    const char* target;
+};
+
+// Indexed by upgrades::Kind. Only presentation lives here, never card amounts.
+constexpr CardInfo info[]{
+    {{Sheet::Combat,"damage"},"More damage per shot","One tower"},
+    {{Sheet::Combat,"speed"},"Fire more often","One tower"},
+    {{Sheet::Combat,"range"},"Reach farther targets","One tower"},
+    {{Sheet::Combat,"critical"},"More critical hits","One tower"},
+    {{Sheet::Combat,"gold"},"More gold per kill","One tower"},
+    {{Sheet::Elements,"fire_icon"},"Burn chance on hit","Fire or plain tower"},
+    {{Sheet::Elements,"ice_icon"},"Chill chance on hit","Ice or plain tower"},
+    {{Sheet::Elements,"poison_icon"},"Poison chance on hit","Poison or plain tower"},
+    {{Sheet::Elements,"lightning_icon"},"Chain chance on hit","Lightning or plain tower"},
+    {{Sheet::Elements,"mastery"},"Stronger elemental hits","Fire, poison or lightning"},
+    {{Sheet::Elements,"reaction"},"Stronger reactions","Infused tower"},
+    {{Sheet::Elements,"duration"},"Longer status effects","Infused tower"},
+    {{Sheet::Combat,"regen"},"Heal your base","Instant heal"},
+    {{Sheet::Combat,"discount"},"Cheaper towers and traps","All towers and traps"},
+    {{Sheet::Progression,"income"},"More gold per wave","This run"},
+    {{Sheet::Combat,"health"},"Raise max HP and heal","This run"}
+};
+static_assert(std::size(info)==Count);
+
+std::string value(Card card,const Player& player) {
+    const auto kind=card.kind;
+    int amount=card.amount();
+    if (kind==Heal) amount=std::min(amount,player.getMaxHP()-player.getHealth());
+    else if (kind==Capacity) amount=std::min(amount,hpLimit-player.getMaxHP());
+    else if (!card.local()) amount=std::min(amount,definitions[kind].cap-player.globals()[kind]);
+    const bool chance=kind==Critical || (kind>=FireInfusion && kind<=LightningInfusion);
+    return std::string(kind==Discount ? "-" : "+")+std::to_string(amount)+
+           (kind==Heal || kind==Capacity ? " HP" : chance ? " pp" : "%");
 }
 std::string number(float n) {
     std::ostringstream stream;
@@ -23,11 +55,10 @@ std::string number(float n) {
 }
 
 sf::FloatRect UpgradeUI::cardBox(std::size_t i, std::size_t count) {
-    const float left = 648.f - 191.f*static_cast<float>(count);
-    return {left+16.f+382.f*static_cast<float>(i),158,350,354};
+    constexpr float step=368.f;
+    const float center=648.f+step*(float(i)-(float(count)-1)/2);
+    return {center-166,120,332,432};
 }
-
-
 
 void UpgradeUI::label(sf::RenderTarget& out, const std::string& value, float x, float y,
                       unsigned pixels, sf::Color color) const {
@@ -58,61 +89,50 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
         sf::RectangleShape shade({1296,720});
         shade.setFillColor({14,10,19,165});
         out.draw(shade);
-        label(out,"Choose an upgrade",648,78,40,gold);
-        label(out,std::to_string(pending)+" remaining",648,124,19);
-        for (std::size_t i = 0; i < draft.cards().size(); ++i) {
-            const auto card = draft.cards()[i];
-            const auto& def = definitions[card.kind];
-            const auto box = cardBox(i,draft.cards().size());
-            const float x = box.left + box.width/2;
-            auto color = colors[card.rarity];
-            if (box.contains(cursor)) {
-                sf::RectangleShape highlight({box.width+16,box.height+16});
-                highlight.setPosition(box.left-8,box.top-8);
-                highlight.setFillColor(gold);
-                out.draw(highlight);
-            }
-            drawWoodPanel(out,assets.getTexture("GameStateBG"),box,color);
-            label(out,tiers[card.rarity],x,198,23,color);
-            sf::Sprite icon(assets.getTexture(def.icon));
-            const auto b = icon.getLocalBounds();
-            icon.setOrigin(b.width/2,b.height/2);
-            const float scale = 80.f/std::max(b.width,b.height);
-            icon.setScale(scale,scale);
-            icon.setPosition(x,280);
-            const bool infusion = card.kind >= FireInfusion && card.kind <= LightningInfusion;
-            if (infusion) {
-                Modifiers preview;
-                preview.add(card);
-                sf::VertexArray mesh(sf::Quads);
-                art::badge(mesh,{x,280},preview.element(),14);
-                out.draw(mesh);
-            } else out.draw(icon);
-            label(out,def.name,x,358,card.kind >= FireInfusion && card.kind < Heal ? 17 : 24);
-            label(out,value(card),x,413,31,gold);
-            label(out,infusion ? "On hit / Local" : card.local() ? "Local" : "Global",x,470,19);
+        ui::Canvas c(out,assets.getUIAtlas(),font);
+        c.icon({Sheet::Decor,"banner"},{242,38,812,76});
+        c.text({300,43,696,64},"Choose an upgrade",ui::theme::title,gold);
+        for (std::size_t i=0; i<draft.cards().size(); ++i) {
+            const auto card=draft.cards()[i];
+            const auto& detail=info[card.kind];
+            const auto box=cardBox(i,draft.cards().size());
+            const bool hover=box.contains(cursor);
+            const auto rarity=static_cast<ui::Rarity>(card.rarity);
+            c.cardFrame(box,rarity,hover ? ui::State::Selected : ui::State::Normal);
+            const auto row = [&](float offset,float height) {
+                return ui::Box{box.left+26,box.top+offset,box.width-52,height};
+            };
+            c.text(row(hover ? 47.f : 39.f,34),tiers[card.rarity],19,ui::theme::paper);
+            c.icon(detail.icon,row(101,92));
+            c.text(row(198,42),definitions[card.kind].name,21,hover ? gold : ui::theme::paper);
+            c.text(row(240,48),value(card,player),28,ui::theme::good);
+            c.text(row(293,31),detail.effect,15);
+            c.icon({Sheet::Cards,"divider"},row(326,24));
+            c.text(row(347,32),detail.target,15,ui::theme::rarity[card.rarity]);
         }
-        label(out,"Local: pick a tower     Global: applies now",648,568,19);
-        label(out,"HP "+std::to_string(player.getHealth())+"/"+std::to_string(player.getMaxHP())+
-              "    Build cost -"+std::to_string(player.globals()[Discount])+
-              "%    Wave income +"+std::to_string(player.globals()[Income])+"%",648,630,18,gold);
+        c.text({150,582,996,36},std::to_string(pending)+" remaining    /    Pick a tower for local upgrades",17,gold);
+        const auto counter=[&](float x,ui::Icon icon,const std::string& value) {
+            c.icon(icon,{x,634,42,42});
+            c.text({x+48,633,236,44},value,16,ui::theme::paper,true);
+        };
+        counter(185,{Sheet::General,"heart"},"HP "+std::to_string(player.getHealth())+"/"+std::to_string(player.getMaxHP()));
+        counter(477,{Sheet::Combat,"discount"},"Build cost -"+std::to_string(player.globals()[Discount])+"%");
+        counter(813,{Sheet::Progression,"income"},"Wave gold +"+std::to_string(player.globals()[Income])+"%");
         return;
     }
 
     if (draft.selected()) {
-        const auto card = *draft.selected();
-        drawWoodPanel(out,assets.getTexture("GameStateBG"),{132,548,1032,150},gold);
-        label(out,"Choose a highlighted tower",648,590,26);
-        label(out,std::string(definitions[card.kind].name)+"  "+value(card),648,652,30,gold);
+        const auto card=*draft.selected();
+        ui::Canvas c(out,assets.getUIAtlas(),font);
+        c.icon(info[card.kind].icon,{178,595,96,96});
+        c.text({294,586,838,47},"Choose a highlighted tower",24,gold);
+        c.text({294,636,838,48},std::string(definitions[card.kind].name)+"  "+value(card,player),
+               21,ui::theme::rarity[card.rarity]);
         for (const auto& t : towers) {
             if (!draft.eligible(*t)) continue;
-            const auto box = t->footprint();
-            sf::RectangleShape outline({box.width,box.height});
-            outline.setPosition(box.left,box.top);
-            outline.setFillColor({255,225,0,45});
-            outline.setOutlineThickness(3);
-            outline.setOutlineColor(box.contains(cursor) ? sf::Color::White : gold);
-            out.draw(outline);
+            const auto box=t->footprint();
+            c.icon({Sheet::Hud,box.contains(cursor) ? "valid" : "corners"},
+                   {box.left-4,box.top-4,box.width+8,box.height+8});
         }
     }
 

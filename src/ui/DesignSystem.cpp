@@ -159,12 +159,16 @@ void Canvas::counter(Box b,Icon id,int value) const {
     icon(id,{b.left+8,b.top+6,b.height-12,b.height-12});
     text({b.left+b.height,b.top,b.width-b.height-8,b.height},std::to_string(value),theme::body,theme::gold);
 }
-void Canvas::card(Box b,Rarity rarity,Icon id,const sf::String& name,const sf::String& effect,State s) const {
+void Canvas::cardFrame(Box b,Rarity rarity,State s) const {
     constexpr const char* frames[][3]{{"common","common_hover","common_selected"},
         {"rare","rare_hover","rare_selected"},{"epic","epic_hover","epic_selected"}};
-    constexpr const char* labels[]{"Common","Rare","Epic"};
     const int i=int(rarity);
     icon({Sheet::Cards,frames[i][s==State::Selected ? 2 : highlighted(s) ? 1 : 0]},b,tint(s));
+}
+void Canvas::card(Box b,Rarity rarity,Icon id,const sf::String& name,const sf::String& effect,State s) const {
+    constexpr const char* labels[]{"Common","Rare","Epic"};
+    const int i=int(rarity);
+    cardFrame(b,rarity,s);
     auto row=[&](float y,float h){return Box(b.left+b.width*.12f,b.top+b.height*y,b.width*.76f,b.height*h);};
     text(row(.09f,.12f),labels[i],theme::caption,theme::rarity[i]);
     icon(id,row(.29f,.30f),tint(s));
