@@ -15,6 +15,10 @@ public:
     sf::Vector2f getPosition() const;
     sf::Vector2f visualCenter() const { return sprite.getPosition(); }
     void update(const float& dt);
-    void render(sf::RenderTarget* target);
+    static constexpr float blendDistance = 64.f;
+    sf::Vector2f drawCenter(sf::Vector2f correction) const {
+        return visualCenter() + correction*(1.f-launchDistance/blendDistance);
+    }
+    void render(sf::RenderTarget* target, sf::Vector2f correction = {});
 
 };

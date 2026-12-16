@@ -4,6 +4,7 @@ TowerLow::TowerLow( float shotSpeed, TextureManager* texturesIn,SoundManager* au
     : Tower(shotSpeed, texturesIn, audio, waves, owner, towerDamage, towerRange, towerCost) {
 
     this->sprite.setTexture(this->textureManager->getTexture("TurretLVL1"));
+    setModel(0);
 
     this->rangeCoverage.setRadius(static_cast<float>(towerRange));
     sf::Color rangeColor = sf::Color::Green;

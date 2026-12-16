@@ -17,6 +17,7 @@ public:
     void updateHover(sf::Vector2f cursor) {
         if (dismissed && !dismissed->contains(cursor)) dismissed.reset();
     }
+    bool selected(std::size_t index) const { return inspected == index; }
     bool inspecting() const { return inspected.has_value(); }
     void closeStats() { inspected.reset(); page = 0; }
     bool inspect(sf::Vector2f pos, const UpgradeDraft::Towers& towers);

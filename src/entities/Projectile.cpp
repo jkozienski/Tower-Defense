@@ -26,11 +26,13 @@ void Projectile::update(const float& dt) {
     position += direction * speed * dt;
     // Keep the original path and hit timing independent of barrel rotation.
     // Blend the visual launch offset out over the first two hub-to-tip lengths.
-    constexpr float blendDistance = 64.f;
+
     launchDistance = std::min(blendDistance,launchDistance + speed*dt);
     sprite.setPosition(position + centerOffset + launchOffset*(1.f-launchDistance/blendDistance));
 }
 
-void Projectile::render(sf::RenderTarget* target) {
-    target->draw(sprite);
+void Projectile::render(sf::RenderTarget* target, sf::Vector2f correction) {
+    auto visual = sprite;
+    visual.setPosition(drawCenter(correction));
+    target->draw(visual);
 }

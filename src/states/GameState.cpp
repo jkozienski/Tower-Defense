@@ -184,12 +184,13 @@ void GameState::render(sf::RenderTarget* target)
     }
 
     gameplayUI->drawTraps(*target);
+    for (std::size_t i=0; i<towers.size(); ++i)
+        towers[i]->drawRange(*target,upgradeUI.selected(i) && !gameplayUI->placing());
     this->waveManager->render(target);
+    for (const auto& tower : towers) tower->render(target);
+    for (const auto& tower : towers) tower->drawEffects(*target);
 
     if (!draft->active()) gameplayUI->render(target);
-	for (const auto& tower : towers) {
-		tower->render(target);
-	}
     if (gameplayUI->placing()) gameplayUI->renderPlacement(*target);
     else for (const auto& enemy : waveManager->getEnemies()) enemy->drawHealthOnHover(*target, mousePos);
     damageText.render(*target);

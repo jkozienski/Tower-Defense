@@ -8,6 +8,45 @@ Tower::Tower( float shotSpeed, TextureManager* texturesIn, SoundManager* audio, 
     bonuses.permanent = owner->globals().permanent;
 }
 
+sf::Sprite Tower::foundation(const SpriteAtlas& atlas, std::size_t index) {
+    auto result = atlas.sprite(art[index].base);
+    result.setScale(.16f,.16f);
+    result.setOrigin(result.getOrigin() - sf::Vector2f(0,100));
+    return result;
+}
+
+sf::Sprite Tower::mount(const SpriteAtlas& atlas, std::size_t index) {
+    auto result = atlas.sprite(art[index].top);
+    result.setScale(.14f,.14f);
+    // Both mechanical mounts point right in the atlas. The crystal stays upright.
+    if (index != 1) result.setRotation(-90.f);
+    return result;
+}
+
+void Tower::setModel(std::size_t index) {
+    model = index;
+    const auto& atlas = textureManager->getWorldAtlas().towers;
+    base = foundation(atlas,index);
+    weapon = mount(atlas,index);
+}
+
+sf::Sprite Tower::posedWeapon() const {
+    auto top = weapon;
+    if (model == 1) {
+        const float pulse = std::sin(phase);
+        const float size = 1.f + .055f*pulse + .18f*kick;
+        top.scale(size,size);
+        top.move(0.f,std::round(pulse-2.f*kick));
+    } else {
+        top.rotate(sprite.getRotation());
+        const float recoil = model == 2 ? 5.f : 2.f;
+        top.move(sf::Transform().rotate(top.getRotation()).transformPoint(-recoil*kick,0.f));
+    }
+    const auto shade = static_cast<sf::Uint8>(255.f - 90.f*kick);
+    top.setColor(model == 1 ? sf::Color(shade,255,255) : sf::Color(255,255,shade));
+    return top;
+}
+
 bool Tower::apply(upgrades::Card card) {
     if (!card.local() || !bonuses.available(card.kind)) return false;
     const int old = bonuses[card.kind];
@@ -34,9 +73,12 @@ void Tower::setPosition(float x, float y) {
     const auto box = footprint();
     const auto center = position + sf::Vector2f(box.width/2,box.height/2);
     // The current artwork faces up with its hub two thirds down the image.
-    const auto art = sprite.getLocalBounds();
-    sprite.setOrigin(art.width/2, art.height*2/3);
+    const auto bounds = sprite.getLocalBounds();
+    sprite.setOrigin(bounds.width/2, bounds.height*2/3);
     sprite.setPosition(center);
+    base.setPosition(center);
+    weapon.setPosition(center.x,center.y-10.f);
+    rangeCoverage.setPointCount(64);
     rangeCoverage.setRadius(radius());
     rangeCoverage.setOutlineThickness(-2.f);
     rangeCoverage.setOutlineColor({32, 110, 64, 210});
@@ -82,6 +124,11 @@ void Tower::fire(const Enemy& target) {
 
     projectile.emplace(textureManager->getTexture("Projectile1"),
                        sf::Vector2f(position.x + 16.f, position.y), direction, projectileSpeed, muzzle());
+    const auto top = posedWeapon();
+    const float tip = model == 2 ? 136.f : 114.f;
+    launchCorrection = top.getTransform().transformPoint(top.getOrigin() +
+        (model == 1 ? sf::Vector2f(0,-50) : sf::Vector2f(tip,0))) - muzzle();
+    kick = 1.f;
     ++combat.shots;
     cooldown = interval();
 }
@@ -140,6 +187,8 @@ void Tower::checkCollisions() {
 void Tower::update(const float& dt)
 {
 
+    phase = std::fmod(phase + 3.f*dt, 2.f*std::numbers::pi_v<float>);
+    kick = std::max(0.f,kick-dt/(model == 2 ? .22f : .14f));
     cooldown -= dt;
     if (const auto* target = detectEnemies()) {
         turnTowards(*target,dt);
@@ -150,23 +199,32 @@ void Tower::update(const float& dt)
 
 }
 
-void Tower::render(sf::RenderTarget* target)
-{
-    target->draw(this->sprite);
-    if (this->showRange) {
-        target->draw(this->rangeCoverage);
-    }
+void Tower::drawRange(sf::RenderTarget& target, bool selected) const {
+    if (!selected && !showRange) return;
+    target.draw(rangeCoverage);
+    sf::RectangleShape tile({48,48});
+    tile.setPosition(position);
+    tile.setFillColor(sf::Color::Transparent);
+    tile.setOutlineThickness(-2.f);
+    tile.setOutlineColor({255,218,98,220});
+    target.draw(tile);
+}
 
-    if (projectile) {
-        projectile->render(target);
-    }
+void Tower::render(sf::RenderTarget* target) {
+    target->draw(base);
+    target->draw(posedWeapon());
+}
+
+void Tower::drawEffects(sf::RenderTarget& out) {
+    auto* target = &out;
+    if (projectile) projectile->render(target,launchCorrection);
     if (bonuses.element() != Element::None) {
         sf::VertexArray mesh(sf::Quads);
         const auto center = position+sf::Vector2f(39,39);
         art::rect(mesh,center-sf::Vector2f(7,7),14,14,{34,23,36});
         art::badge(mesh,center,bonuses.element(),2);
         if (projectile) {
-            const auto point = projectile->visualCenter();
+            const auto point = projectile->drawCenter(launchCorrection);
             auto color = art::tint(bonuses.element());
             color.a = 100;
             art::rect(mesh,point-sf::Vector2f(10,10),20,20,color);

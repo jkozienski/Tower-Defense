@@ -69,7 +69,7 @@ private:
     int itemPrice(std::size_t i) const;
     sf::FloatRect infoBox(std::size_t i) const;
     std::optional<std::size_t> selection;
-    sf::Sprite preview;
+    sf::Sprite preview, previewTop;
     sf::CircleShape previewRange;
     sf::RectangleShape highlight;
     sf::VertexArray buildSites{sf::Quads};

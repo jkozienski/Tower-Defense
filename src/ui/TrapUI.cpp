@@ -5,7 +5,7 @@
 
 namespace {
 const sf::Color gold(255,218,58);
-constexpr std::array names{"Green","Blue","Red"};
+
 std::string decimal(float n) {
     std::ostringstream s;
     s << std::fixed << std::setprecision(2) << n;
@@ -108,7 +108,7 @@ void GameplayUI::drawShop(sf::RenderTarget& out) const {
             center(out,font,balance::traps[i].name,x+52,y+48,12,sf::Color::White,100);
         } else {
             out.draw(menuTowers[i]);
-            center(out,font,names[i],x+52,y+87,15,sf::Color::White,100);
+            center(out,font,Tower::art[i].name,x+52,y+87,15,sf::Color::White,100);
             coin.setPosition(x+19,y+103);
             out.draw(turretCostText[i]);
         }
@@ -169,7 +169,7 @@ void GameplayUI::drawInfo(sf::RenderTarget& out) const {
             if (s.waves) detail += "   " + std::to_string(s.waves) + (s.waves==1 ? " wave" : " waves");
         } else {
             const auto& s = balance::towers[i];
-            title = std::string(names[i])+" Tower";
+            title = std::string(Tower::art[i].name)+" Tower";
             effect = "DMG "+decimal(float(s.damage)*player->globals().factor(upgrades::Damage))+"   Range "+decimal(float(s.radius)*player->globals().factor(upgrades::Range))+" px   "+
                      decimal(1000.f*player->globals().factor(upgrades::Speed)/static_cast<float>(s.delayMs))+"/s";
             detail = "Fires at one enemy in range";

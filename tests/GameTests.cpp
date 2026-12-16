@@ -900,9 +900,19 @@ struct GameTests {
         for (auto& unit : enemies) unit->setPosition({-500,0});
         auto& enemy = *enemies.front();
         const sf::Vector2f pos(240,240), hub(264,264);
+        sf::RenderTexture poses;
+        CHECK(poses.create(576,384));
+        poses.clear({84,107,55});
         for (std::size_t id = 0; id < 3; ++id) {
             auto tower = play.gameplayUI->createTower(id);
             tower->setPosition(pos.x,pos.y);
+            auto capture = [&](int row) {
+                poses.setView(sf::View(sf::FloatRect(232.f-64.f*static_cast<float>(id),
+                                                     232.f-64.f*static_cast<float>(row),192,128)));
+                tower->render(&poses);
+            };
+            CHECK(tower->base.getTexture() == tower->weapon.getTexture());
+            CHECK(tower->base.getTextureRect() == tower->textureManager->getWorldAtlas().towers.at(Tower::art[id].base).rect);
             CHECK(tower->sprite.getPosition() == hub);
             const auto cell = tower->footprint();
             CHECK(cell == sf::FloatRect(240,240,48,48));
@@ -921,6 +931,9 @@ struct GameTests {
             }
             CHECK(std::abs(tower->muzzle().x-296.f) < 0.001f);
             CHECK(std::abs(tower->muzzle().y-264.f) < 0.001f);
+            CHECK(tower->base.getRotation() == 0.f && tower->base.getPosition() == hub);
+            CHECK(tower->posedWeapon().getRotation() == 0.f);
+            capture(0);
             enemy.setPosition(pos+sf::Vector2f(0,-96));
             tower->sprite.setRotation(354);
             tower->update(3.f/balance::towerTurnDegreesPerSecond);
@@ -931,6 +944,9 @@ struct GameTests {
             tower->cooldown = 0;
             tower->update(0.f);
             CHECK(tower->projectile && tower->cooldown == tower->interval());
+            CHECK(tower->kick == 1.f);
+            CHECK(tower->posedWeapon().getRotation() == (id == 1 ? 0.f : 270.f));
+            capture(1);
             CHECK(tower->projectile->visualCenter() == tower->muzzle());
             tower->update(0.05f);
             CHECK(std::abs(tower->sprite.getRotation()-324.f) < 0.001f);
@@ -944,7 +960,11 @@ struct GameTests {
             const auto held = tower->sprite.getRotation();
             tower->update(1.f);
             CHECK(tower->sprite.getRotation() == held);
+            CHECK(tower->kick == 0.f && tower->base.getPosition() == hub);
         }
+        poses.display();
+        if (std::getenv("TD_GUI_CAPTURE"))
+            CHECK(poses.getTexture().copyToImage().saveToFile("tower-poses.png"));
     }
 
     void trapsTest() {

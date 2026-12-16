@@ -3,11 +3,6 @@
 #include <cmath>
 #include "ui/GameplayUI.h"
 
-namespace {
-
-constexpr std::array textures{"TurretLVL1", "TurretLVL2", "TurretLVL3"};
-}
-
 GameplayUI::GameplayUI(sf::RenderWindow* renderWindow, TextureManager* texturesIn, SoundManager* audio,WaveManager* waves, Player* owner, Map* levelMap)
     : font(texturesIn->getFont()), window(renderWindow), waveManager(waves), player(owner), map(levelMap),
       textureManager(texturesIn), soundManager(audio) {
@@ -239,8 +234,14 @@ void GameplayUI::buyTower(std::vector<std::unique_ptr<Tower>>& towers, float dt)
             const int price = itemPrice(i);
             paid = player->getCoins() >= price ? price : 0;
             player->decreaseCoins(paid);
-            preview.setTexture(trapTab ? trapIcons[i] : textureManager->getTexture(textures[i]),true);
-            preview.setOrigin(24,trapTab ? 24.f : 32.f);
+            if (trapTab) {
+                preview = sf::Sprite(trapIcons[i]);
+                preview.setOrigin(24,24);
+            } else {
+                const auto& atlas = textureManager->getWorldAtlas().towers;
+                preview = Tower::foundation(atlas,i);
+                previewTop = Tower::mount(atlas,i);
+            }
             const float radius = trapTab ? balance::traps[i].radius : static_cast<float>(balance::towers[i].radius)*player->globals().factor(upgrades::Range);
             previewRange.setRadius(radius);
             previewRange.setOrigin(radius,radius);
@@ -287,6 +288,12 @@ void GameplayUI::renderPlacement(sf::RenderTarget& target) const {
     if (previewRange.getRadius() > 0) target.draw(previewRange);
     if (targetCell) target.draw(highlight);
     target.draw(preview);
+    if (!trapTab) {
+        auto top = previewTop;
+        top.setColor(preview.getColor());
+        top.setPosition(preview.getPosition()+sf::Vector2f(0,-10));
+        target.draw(top);
+    }
 }
 
 bool GameplayUI::turretSelected() const
@@ -355,9 +362,9 @@ void GameplayUI::initTexts() {
 void GameplayUI::initTurretSprites()
 {
     for (std::size_t i=0; i<menuTowers.size(); ++i) {
-        menuTowers[i].setTexture(textureManager->getTexture(textures[i]));
-        menuTowers[i].setScale(1.5f,1.5f);
-        menuTowers[i].setPosition(itemBox(i).left+16,578);
+        menuTowers[i] = textureManager->getWorldAtlas().towers.sprite(Tower::art[i].icon);
+        menuTowers[i].setScale(.21f,.21f);
+        menuTowers[i].setPosition(itemBox(i).left+52,644);
     }
 }
 

@@ -213,13 +213,12 @@ void UpgradeUI::renderStats(sf::RenderTarget& out, const Tower& tower, std::size
                          std::round(top+y-bounds.top-bounds.height/2));
         out.draw(text);
     };
-    const auto* texture = tower.sprite.getTexture();
-    const char* name = texture == &assets.getTexture("TurretLVL1") ? "Green Tower" :
-                       texture == &assets.getTexture("TurretLVL2") ? "Blue Tower" : "Red Tower";
-    sf::Sprite icon(*texture);
-    icon.setPosition(left+20,top+10);
+    const auto& model = tower.appearance();
+    auto icon = assets.getWorldAtlas().towers.sprite(model.icon);
+    icon.setScale(.16f,.16f);
+    icon.setPosition(left+44,top+61);
     out.draw(icon);
-    line(name,80,25,22,gold);
+    line(std::string(model.name)+" Tower",80,25,22,gold);
     line("Tower " + std::to_string(index+1) + "   Built for wave " + std::to_string(tower.builtForWave()),80,52,14);
     line("X",540,32,24);
     block(72,166);

@@ -21,11 +21,18 @@ class Tower
     sf::Vector2f muzzle() const;
     void fire(const Enemy& target);
     CombatStats combat;
+    std::size_t model = 0;
+    float phase = 0.f;
+    float kick = 0.f;
+    sf::Vector2f launchCorrection;
+    sf::Sprite base, weapon;
+    sf::Sprite posedWeapon() const;
     int completedAtBuild;
     struct Applied { upgrades::Card card; int amount; };
     std::vector<Applied> applied;
 
 protected:
+    void setModel(std::size_t index);
     sf::CircleShape shape;
     sf::CircleShape rangeCoverage;
     sf::Vector2f position;
@@ -50,7 +57,19 @@ public:
     Tower( float shotSpeed, TextureManager* texturesIn, SoundManager* audio, WaveManager* waves,Player* owner, int towerDamage, int towerRange, int towerCost);
     virtual ~Tower() = default;
 
+    // Legacy facing transform retained for combat and launch coordinates.
     sf::Sprite sprite;
+    struct Art { const char *name, *icon, *base, *top; };
+    static constexpr Art art[] = {
+        {"Archer","archer","archer_base","crossbow"},
+        {"Mage","mage","mage_base","crystal"},
+        {"Cannon","cannon","cannon_base","cannon_top"}
+    };
+    const Art& appearance() const { return art[model]; }
+    static sf::Sprite foundation(const SpriteAtlas& atlas, std::size_t index);
+    static sf::Sprite mount(const SpriteAtlas& atlas, std::size_t index);
+    void drawRange(sf::RenderTarget& target, bool selected) const;
+    void drawEffects(sf::RenderTarget& target);
     virtual void displayInfo() const = 0;
     virtual void updateMousePos(sf::RenderWindow* window) = 0;
     void setPosition(float x, float y);
