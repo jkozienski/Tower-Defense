@@ -17,18 +17,6 @@ void box(sf::RenderTarget& out, sf::FloatRect area, sf::Color color) {
     rect.setFillColor(color);
     out.draw(rect);
 }
-void center(sf::RenderTarget& out, const sf::Font& font, const std::string& str,
-            float x, float y, unsigned size, sf::Color color, float width) {
-    sf::Text text(str,font,size);
-    text.setFillColor(color);
-    auto b = text.getLocalBounds();
-    while (b.width > width && size>8) {
-        text.setCharacterSize(--size);
-        b = text.getLocalBounds();
-    }
-    text.setPosition(std::round(x-b.left-b.width/2),std::round(y-b.top-b.height/2));
-    out.draw(text);
-}
 std::string description(std::size_t id, const TrapField& field) {
     const auto& s = balance::traps[id];
     switch (static_cast<TrapKind>(id)) {
@@ -159,49 +147,79 @@ void GameplayUI::drawInfo(sf::RenderTarget& out) const {
     for (std::size_t slot=0; slot<slotCount(); ++slot) {
         if (inspectedTrap || !itemBox(slot).contains(mousePos)) continue;
         const auto [trap,i] = slotItem(slot);
-        c.panel({208,362,548,156},18);
-        std::string title, effect, detail;
+        const auto box = itemBox(slot);
+        const float x = std::clamp(box.left+box.width/2-212.f,8.f,864.f);
+        const float y = trap ? 308.f : 242.f;
+        c.panel({x,y,424,518-y},16);
+        auto icon = trap ? trapIcons[i] : menuTowers[i];
+        icon.setPosition(x+50,y+(trap ? 41.f : 64.f));
+        out.draw(icon);
+        const int price = itemPrice({trap,i});
+        c.text({x+92,y+12,310,34},trap ? balance::traps[i].name : Tower::art[i].name,20,ui::theme::gold,true);
+        c.icon({Sheet::Combat,"gold"},{x+92,y+44,27,27});
+        c.text({x+124,y+42,274,31},std::to_string(price)+" gold",16,
+               price>player->getCoins()+paid ? ui::theme::bad : ui::theme::gold,true);
+        auto row = [&](int n, const char* symbol,const std::string& str) {
+            const float top = y+103+31.f*float(n);
+            c.icon({Sheet::Combat,symbol},{x+24,top,29,29});
+            c.text({x+62,top,338,29},str,15,ui::theme::paper,true);
+        };
         if (trap) {
-            const auto& s = balance::traps[i];
-            title = s.name;
-            effect = description(i,waveManager->traps);
-            detail = s.cooldown>0 ? "Cooldown "+decimal(s.cooldown)+"s" :
-                     s.hp ? "No entry, exit or occupied tile" : "Road only";
-            if (s.waves) detail += "   " + std::to_string(s.waves) + (s.waves==1 ? " wave" : " waves");
+            const auto& spec = balance::traps[i];
+            c.text({x+18,y+72,388,28},"Place on an open road tile",14,ui::theme::muted);
+            row(0,spec.hp ? "health" : spec.damage ? "damage" : "movement",description(i,waveManager->traps));
+            if (spec.hp) {
+                row(1,"armor","Blocks enemies until destroyed");
+                row(2,"range","No entry, exit or occupied tile");
+            } else {
+                row(1,"cooldown",spec.cooldown>0 ? "Cooldown  "+decimal(spec.cooldown)+" s" :
+                    static_cast<TrapKind>(i)==TrapKind::Mine ? "Single use" : "Continuous effect");
+                row(2,"speed","Lifetime  "+std::to_string(spec.waves)+(spec.waves==1 ? " wave" : " waves"));
+            }
         } else {
-            const auto& s = balance::towers[i];
-            title = std::string(Tower::art[i].name)+" Tower";
-            effect = "DMG "+decimal(float(s.damage)*player->globals().factor(upgrades::Damage))+"   Range "+decimal(float(s.radius)*player->globals().factor(upgrades::Range))+" px   "+
-                     decimal(1000.f*player->globals().factor(upgrades::Speed)/static_cast<float>(s.delayMs))+"/s";
-            detail = "Fires at one enemy in range";
+            const auto& spec = balance::towers[i];
+            const auto& m = player->globals();
+            c.text({x+18,y+72,388,28},"Fires at one enemy in range",14,ui::theme::muted);
+            row(0,"damage","Damage  "+decimal(float(spec.damage)*m.factor(upgrades::Damage)));
+            row(1,"speed","Attack speed  "+decimal(1000.f*m.factor(upgrades::Speed)/float(spec.delayMs))+"/s");
+            row(2,"range","Range  "+decimal(float(spec.radius)*m.factor(upgrades::Range))+" px");
+            row(3,"critical","Critical chance  "+std::to_string(m[upgrades::Critical])+"%");
+            row(4,"critical_damage","Critical damage  "+std::to_string(100*upgrades::criticalMultiplier+
+                m.permanent.bonus(meta::Power::CriticalDamage))+"%");
         }
-        center(out,font,title+"   "+std::to_string(itemPrice({trap,i}))+" coins",482,400,20,gold,508);
-        center(out,font,effect,482,444,17,sf::Color::White,510);
-        center(out,font,detail,482,484,16,sf::Color::White,510);
         return;
     }
     if (!inspectedTrap || !waveManager->traps.at(inspectedTrap)) return;
     const auto& t = *waveManager->traps.at(inspectedTrap);
-    const auto& s = balance::trap(t.kind);
+    const auto id = static_cast<std::size_t>(t.kind);
+    const auto& spec = balance::trap(t.kind);
     const auto area = infoBox(inspectedTrap);
     c.panel(area,18);
-    const float x=area.left+270;
-    auto row = [&](const std::string& str, float y) {
-        center(out,font,str,x,area.top+y,17,sf::Color::White,496);
+    const float x=area.left, y=area.top;
+    auto icon = trapIcons[id];
+    icon.setPosition(x+54,y+41);
+    out.draw(icon);
+    c.text({x+88,y+18,380,42},spec.name,22,ui::theme::gold);
+    c.icon({Sheet::General,"close"},{x+481,y+17,36,36});
+    c.text({x+22,y+66,496,32},description(id,waveManager->traps),16);
+    c.divider({x+80,y+101,380,14});
+    auto row = [&](int n,const char* symbol,const std::string& str) {
+        const float top=y+118+37.f*float(n);
+        c.icon({Sheet::Combat,symbol},{x+42,top,32,32});
+        c.text({x+90,top,418,32},str,16,ui::theme::paper,true);
     };
-    center(out,font,s.name,x,area.top+44,24,gold,410);
-    center(out,font,"X",x+235,area.top+34,19,gold,40);
-    row(description(static_cast<std::size_t>(t.kind),waveManager->traps),87);
-    if (s.hp) {
-        row("HP "+std::to_string(t.hp)+" / "+std::to_string(waveManager->traps.barrierHP()),137);
-        row("Damage absorbed   "+std::to_string(waveManager->traps.barrierHP()-t.hp),184);
-        row("Hits blocked   "+std::to_string(t.triggers),230);
-        row("Next hit in "+decimal(t.cooldown)+"s",277);
+    if (spec.hp) {
+        const auto maxHP=waveManager->traps.barrierHP();
+        row(0,"health","HP "+std::to_string(t.hp)+" / "+std::to_string(maxHP));
+        row(1,"armor","Damage absorbed  "+std::to_string(maxHP-t.hp));
+        row(2,"attack","Hits blocked  "+std::to_string(t.triggers));
+        row(3,"cooldown","Next hit in "+decimal(t.cooldown)+" s");
+        c.progress({x+40,y+270,460,32},float(t.hp)/float(maxHP));
     } else {
-        row(t.cooldown>0 ? "Cooldown   "+decimal(t.cooldown)+"s" : "Ready",126);
-        row("Waves left   "+std::to_string(t.wavesLeft)+" / "+std::to_string(s.waves),158);
-        row(std::string(t.kind==TrapKind::Slow ? "Slowed   " : t.kind==TrapKind::Freeze ? "Frozen   " : "Triggers   ")+std::to_string(t.triggers),193);
-        row("Damage   "+decimal(static_cast<float>(t.combat.damageHundredths)/100.f),230);
-        row("Kills "+std::to_string(t.combat.kills)+"     Coins "+std::to_string(t.combat.coins),277);
+        row(0,"cooldown",t.cooldown>0 ? "Cooldown  "+decimal(t.cooldown)+" s" : "Ready");
+        row(1,"speed","Waves left  "+std::to_string(t.wavesLeft)+" / "+std::to_string(spec.waves));
+        row(2,"movement",std::string(t.kind==TrapKind::Slow ? "Slowed  " : t.kind==TrapKind::Freeze ? "Frozen  " : "Triggers  ")+std::to_string(t.triggers));
+        row(3,"damage","Damage  "+decimal(float(t.combat.damageHundredths)/100.f));
+        row(4,"kills","Kills "+std::to_string(t.combat.kills)+"     Gold "+std::to_string(t.combat.coins));
     }
 }

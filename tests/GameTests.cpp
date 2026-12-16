@@ -1751,6 +1751,15 @@ struct GameTests {
         CHECK(w.choices() == 2 && p.getCoins() == 138);
         CHECK(play.draft->cards().size() == 3);
         capture("upgrade-cards");
+        const auto saved = play.draft->options;
+        play.draft->options = {{Damage,2}};
+        CHECK(play.draft->choose(0));
+        play.mousePos = {160,70};
+        const int originalHit = play.towers[1]->hitHundredths();
+        capture("tip-upgrade");
+        CHECK(play.towers[1]->hitHundredths()==originalHit && play.draft->selected());
+        play.draft->target.reset();
+        play.draft->options = saved;
         auto click = [&](int x, int y) {
             sf::Event e{};
             e.type = sf::Event::MouseButtonPressed;
@@ -2166,6 +2175,13 @@ struct GameTests {
             CHECK(!selected.waveManager->getWaveExists() && selected.towers.empty());
             capture("construction-"+std::to_string(size.x));
             auto& hud = *selected.gameplayUI;
+            const auto tip = [&](std::size_t slot,const std::string& tag) {
+                const auto box = hud.itemBox(slot);
+                hud.mousePos = mapped({box.left+box.width/2,box.top+40});
+                capture("tip-"+tag+"-"+std::to_string(size.x));
+            };
+            tip(0,"tower");
+            tip(2,"cannon");
             CHECK(hud.waveButton.contains(mapped({1146,620})));
             CHECK(!hud.waveButton.contains(mapped({1146,674})));
             CHECK(hud.slotCount()==balance::towers.size());
@@ -2196,6 +2212,8 @@ struct GameTests {
                 if (i) CHECK(!area.intersects(hud.itemBox(i-1)));
             }
             capture("hud-traps-"+std::to_string(size.x));
+            tip(0,"slow");
+            tip(5,"freeze");
             hud.mousePos = mapped({940,626});
             hud.update(selected.towers);
             CHECK(hud.selection==5 && hud.paid==0 && !hud.canBuy());

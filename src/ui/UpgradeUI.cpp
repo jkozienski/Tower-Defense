@@ -135,17 +135,58 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
     for (const auto& t : towers) {
         if (!t->footprint().contains(cursor)) continue;
         const auto& m = t->local();
-        drawWoodPanel(out,assets.getTexture("GameStateBG"),{x-270,115,540,312},gold);
-        label(out,"Tower stats",x,155,25,gold);
-        auto row = [&](Kind kind, float y, const std::string& stat) {
-            label(out,std::string(definitions[kind].name)+"  "+stat+"  +"+
-                  std::to_string(m[kind])+"%",x,y,18);
+        ui::Canvas c(out,assets.getUIAtlas(),font);
+        const float left = cursor.x<648 ? 810.f : 24.f;
+        c.panel({left,70,462,436},16);
+        const auto& model = t->appearance();
+        auto icon = assets.getWorldAtlas().towers.sprite(model.icon);
+        icon.setScale(.18f,.18f);
+        icon.setPosition(left+56,139);
+        out.draw(icon);
+        c.text({left+106,85,330,36},std::string(model.name)+" Tower",20,gold,true);
+        c.text({left+106,121,330,26},"Built for "+std::to_string(t->getTowerCost())+" gold",14,ui::theme::paper,true);
+        auto row = [&](int n,ui::Icon symbol,const std::string& title,const std::string& stat) {
+            const float y=156+34.f*float(n);
+            c.icon(symbol,{left+23,y,31,31});
+            c.text({left+61,y,235,31},title,15,ui::theme::paper,true);
+            constexpr Kind attributes[]{Damage,Speed,Range};
+            if (n<3 && m[attributes[n]]>0)
+                c.text({left+218,y,79,31},"+"+std::to_string(m[attributes[n]])+"%",13,ui::theme::good);
+            c.text({left+298,y,143,31},stat,15,gold);
         };
-        row(Damage,205,number(static_cast<float>(t->hitHundredths())/100));
-        row(Speed,248,number(1.f/t->interval())+"/s");
-        row(Range,291,number(t->radius()));
-        row(Critical,334,"");
-        row(Bounty,377,"");
+        row(0,{Sheet::Combat,"damage"},"Damage",number(float(t->hitHundredths())/100));
+        row(1,{Sheet::Combat,"speed"},"Attack speed",number(1.f/t->interval())+"/s");
+        row(2,{Sheet::Combat,"range"},"Range",number(t->radius())+" px");
+        row(3,{Sheet::Combat,"critical"},"Critical chance",std::to_string(m[Critical])+"%");
+        row(4,{Sheet::Combat,"critical_damage"},"Critical damage",std::to_string(t->criticalPercent())+"%");
+        row(5,{Sheet::Combat,"gold"},"Kill reward","+"+std::to_string(m[Bounty])+"%");
+        const auto kind=m.infusion();
+        if (kind!=Count) {
+            constexpr const char* symbols[]{"fire_icon","ice_icon","poison_icon","lightning_icon"};
+            constexpr const char* effects[]{"Burn","Chill","Poison","Chain lightning"};
+            row(6,{Sheet::Elements,symbols[kind-FireInfusion]},effects[kind-FireInfusion],std::to_string(m.chance())+"%");
+        } else row(6,{Sheet::Combat,"power"},"Element","None");
+        c.divider({left+70,399,322,14});
+        if (draft.selected() && draft.eligible(*t)) {
+            const auto card=*draft.selected();
+            auto next=m;
+            next.add(card);
+            const auto stat = [&](const Modifiers& mods) {
+                const auto k=card.kind;
+                const float ratio=mods.factor(k)/m.factor(k);
+                if (k==Damage) return number(float(t->hitHundredths())*ratio/100);
+                if (k==Speed) return number(ratio/t->interval())+"/s";
+                if (k==Range) return number(t->radius()*ratio)+" px";
+                return std::to_string(mods[k])+"%";
+            };
+            c.text({left+16,413,430,30},definitions[card.kind].name,16,gold);
+            c.text({left+16,445,430,36},stat(m)+"  ->  "+stat(next),17,
+                   next[card.kind]>=m[card.kind] ? ui::theme::good : ui::theme::bad);
+        } else {
+            c.text({left+16,415,430,30},std::to_string(t->upgradesTaken().size())+" upgrades",16,gold);
+            c.text({left+16,448,430,30},draft.selected() ? "Incompatible upgrade" : "Click for combat details",
+                   14,draft.selected() ? ui::theme::bad : ui::theme::paper);
+        }
         break;
     }
 }
@@ -230,7 +271,11 @@ void UpgradeUI::renderStats(sf::RenderTarget& out, const Tower& tower, std::size
     attribute("DPS",30,151,number(damage*rate*(1.f+static_cast<float>(chance*(tower.criticalPercent()-100))/10000.f)));
     attribute("Range",308,105,number(tower.radius())+" px");
     attribute("Critical chance",308,128,std::to_string(chance)+"%");
-    line("Combat Statistics",30,179,17,gold);
+    attribute("Crit damage",308,151,std::to_string(tower.criticalPercent())+"%");
+    c.icon({Sheet::Combat,"attack"},{left+24,top+166,26,26});
+    line("Combat Statistics",56,179,17,gold);
+    c.icon({Sheet::Combat,"fire"},{left+280,top+192,24,24});
+
     const auto& stats = tower.stats();
     auto cell = [&](const std::string& str, float x, float y, sf::Color color = sf::Color::White) {
         line(str,x,y,15,color,false,250);
