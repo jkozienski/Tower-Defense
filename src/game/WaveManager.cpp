@@ -3,11 +3,16 @@
 #include "entities/enemies/EnemyMedium.h"
 #include "entities/enemies/EnemyHard.h"
 
+#include "resources/SpriteBatch.h"
 #include <random>
 #include <cmath>
 
 WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, meta::Profile& account, DamageSink* sink)
-    : feedback(sink), textureManager(texturesIn), map(levelMap), player(owner), level(difficulty), run(account,difficulty), traps(*levelMap,owner->globals().permanent) {}
+    : feedback(sink), textureManager(texturesIn), map(levelMap), player(owner), level(difficulty), run(account,difficulty), traps(*levelMap,owner->globals().permanent) {
+    carrierHalo.setFillColor({255,211,38,100});
+    carrierHalo.setOutlineThickness(3);
+    carrierHalo.setOutlineColor({255,207,0});
+}
 
 void WaveManager::generateWave() {
     const auto wave = balance::wave(level,currentWaveNumber);
@@ -112,26 +117,30 @@ void WaveManager::update(const float& dt) {
 
 void WaveManager::render(sf::RenderTarget* target) {
     effects.clear();
+    SpriteBatch batch(*target,sprites);
+    // Include the lifted ground anchor, death frames, status art and carrier halo.
+    const auto& view = target->getView();
+    const auto half = view.getSize()*.5f + sf::Vector2f(52,52);
+    const sf::FloatRect visible(view.getCenter()-half,half*2.f);
+    const bool rotated = view.getRotation()!=0.f;
     for (const auto& body : remains) {
         auto frame = body.first;
         auto rect = frame.getTextureRect();
         rect.left += std::min(5,int(body.age/.08f))*rect.width;
         frame.setTextureRect(rect);
-        target->draw(frame);
+        batch.draw(frame);
     }
     for (const auto& enemy : enemies) {
         if (!enemy->getAlive() || enemy->getFinished()) continue;
+        const auto center = enemy->getPosition()+sf::Vector2f(24,24);
+        if (!rotated && !visible.contains(center)) continue;
         if (enemy->carriesUpgrade()) {
-            sf::CircleShape halo(28.f,20);
-            halo.setPosition(enemy->getPosition()-sf::Vector2f(4,4));
-            halo.setFillColor({255,211,38,100});
-            halo.setOutlineThickness(3);
-            halo.setOutlineColor({255,207,0});
-            target->draw(halo);
+            carrierHalo.setPosition(std::round(center.x)-28,std::round(center.y)-28);
+            batch.draw(carrierHalo);
         }
-        enemy->render(target);
-        enemy->drawStatus(*target);
+        batch.draw(enemy->pose());
+        enemy->drawStatus(batch);
         enemy->appendEffects(effects);
     }
-    if (effects.getVertexCount()) target->draw(effects);
+    if (effects.getVertexCount()) batch.draw(effects);
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include <SFML/Graphics.hpp>
+class SpriteBatch;
 class Projectile {
 private:
     sf::Sprite sprite;
@@ -20,6 +21,6 @@ public:
     sf::Vector2f drawCenter(sf::Vector2f correction) const {
         return visualCenter() + correction*(1.f-launchDistance/blendDistance);
     }
-    void render(sf::RenderTarget* target, sf::Vector2f correction = {});
+    void render(SpriteBatch& target, sf::Vector2f correction = {}) const;
 
 };

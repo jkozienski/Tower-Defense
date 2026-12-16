@@ -1,4 +1,5 @@
 #include "entities/towers/Tower.h"
+#include "resources/SpriteBatch.h"
 #include <numbers>
 #include "ui/ElementArt.h"
 
@@ -213,10 +214,10 @@ void Tower::drawRange(sf::RenderTarget& target, bool selected) const {
     target.draw(tile);
 }
 
-void Tower::render(sf::RenderTarget* target) {
-    target->draw(base);
+void Tower::render(SpriteBatch& target) const {
+    target.draw(base);
     const auto top = posedWeapon();
-    target->draw(top);
+    target.draw(top);
     if (model == 2 && kick > .68f) {
         auto flash = textureManager->getWorldAtlas().towers.sprite("flash");
         flash.setOrigin(84,82);
@@ -224,12 +225,11 @@ void Tower::render(sf::RenderTarget* target) {
         flash.setRotation(top.getRotation());
         flash.setScale(.16f,.16f);
         flash.setColor({255,255,255,static_cast<sf::Uint8>(240.f*(kick-.68f)/.32f)});
-        target->draw(flash);
+        target.draw(flash);
     }
 }
 
-void Tower::drawEffects(sf::RenderTarget& out) {
-    auto* target = &out;
+void Tower::drawEffects(SpriteBatch& target) const {
     if (projectile) projectile->render(target,launchCorrection);
     if (bonuses.element() != Element::None) {
         sf::VertexArray mesh(sf::Quads);
@@ -240,7 +240,7 @@ void Tower::drawEffects(sf::RenderTarget& out) {
             const auto point = projectile->drawCenter(launchCorrection);
             art::badge(mesh,point+sf::Vector2f(0,-10),bonuses.element(),1.5f);
         }
-        target->draw(mesh);
+        target.draw(mesh);
     }
 
 }

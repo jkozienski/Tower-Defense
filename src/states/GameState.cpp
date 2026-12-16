@@ -1,4 +1,5 @@
 #include "states/GameState.h"
+#include "resources/SpriteBatch.h"
 #include <charconv>
 #include <cstdlib>
 #include <random>
@@ -188,8 +189,11 @@ void GameState::render(sf::RenderTarget* target)
     for (std::size_t i=0; i<towers.size(); ++i)
         towers[i]->drawRange(*target,upgradeUI.selected(i) && !gameplayUI->placing());
     this->waveManager->render(target);
-    for (const auto& tower : towers) tower->render(target);
-    for (const auto& tower : towers) tower->drawEffects(*target);
+    {
+        SpriteBatch batch(*target,worldSprites);
+        for (const auto& tower : towers) tower->render(batch);
+        for (const auto& tower : towers) tower->drawEffects(batch);
+    }
     damageText.drawEffects(*target,textureManager->getWorldAtlas());
 
     if (!draft->active()) gameplayUI->render(target);
@@ -263,10 +267,11 @@ void GameState::buildDecorations() {
     }
 }
 
-void GameState::drawDecorations(sf::RenderTarget& target) const {
+void GameState::drawDecorations(sf::RenderTarget& target) {
+    SpriteBatch batch(target,worldSprites);
     for (const auto& item : decorations) {
         const auto occupied = [&](const auto& tower) { return tower->getPosition() == item.cell; };
-        if (std::none_of(towers.begin(),towers.end(),occupied)) target.draw(item.sprite);
+        if (std::none_of(towers.begin(),towers.end(),occupied)) batch.draw(item.sprite);
     }
 }
 

@@ -1,3 +1,4 @@
+#include "resources/SpriteBatch.h"
 #include <algorithm>
 #include "ui/ElementArt.h"
 #include "entities/enemies/Enemy.h"
@@ -290,11 +291,11 @@ double Enemy::advanceStatuses(double seconds, Player& owner) {
     return moving;
 }
 
-void Enemy::drawStatus(sf::RenderTarget& target) const {
+void Enemy::drawStatus(SpriteBatch& target) const {
     if (!isAlive || !(burning.remaining || chilled || frozen)) return;
     const auto& atlas = textureManager->getWorldAtlas().traps;
     const float factor = std::min(1.f,visualSize()/48.f);
-    const auto foot = position + sf::Vector2f(24,35);
+    const sf::Vector2f foot(std::round(position.x)+24,std::round(position.y)+35);
     if (burning.remaining) {
         auto fire = atlas.sprite("flame");
         fire.setPosition(foot);

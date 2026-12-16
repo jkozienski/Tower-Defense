@@ -1,4 +1,5 @@
 #include "entities/Projectile.h"
+#include "resources/SpriteBatch.h"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -40,8 +41,9 @@ void Projectile::update(const float& dt) {
     sprite.setPosition(position + centerOffset + launchOffset*(1.f-launchDistance/blendDistance));
 }
 
-void Projectile::render(sf::RenderTarget* target, sf::Vector2f correction) {
+void Projectile::render(SpriteBatch& target, sf::Vector2f correction) const {
     auto visual = sprite;
-    visual.setPosition(drawCenter(correction));
-    target->draw(visual);
+    const auto center = drawCenter(correction);
+    visual.setPosition(std::round(center.x),std::round(center.y));
+    target.draw(visual);
 }

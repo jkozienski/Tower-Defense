@@ -9,7 +9,8 @@
 class WaveManager {
     friend struct GameTests;
     std::vector<std::unique_ptr<Enemy>> enemies;
-    sf::VertexArray effects{sf::Quads};
+    sf::VertexArray effects{sf::Quads}, sprites{sf::Quads};
+    sf::CircleShape carrierHalo{28.f,20};
     struct Remains {
         sf::Sprite first;
         float age = 0;

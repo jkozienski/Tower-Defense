@@ -69,7 +69,7 @@ public:
     static sf::Sprite foundation(const SpriteAtlas& atlas, std::size_t index);
     static sf::Sprite mount(const SpriteAtlas& atlas, std::size_t index);
     void drawRange(sf::RenderTarget& target, bool selected) const;
-    void drawEffects(sf::RenderTarget& target);
+    void drawEffects(SpriteBatch& target) const;
     virtual void displayInfo() const = 0;
     virtual void updateMousePos(sf::RenderWindow* window) = 0;
     void setPosition(float x, float y);
@@ -96,6 +96,6 @@ public:
     float interval() const { return fireInterval.asSeconds()/bonuses.factor(upgrades::Speed); }
     int getTowerCost();
     void update(const float& dt);
-    void render(sf::RenderTarget* target);
+    void render(SpriteBatch& target) const;
 
 };

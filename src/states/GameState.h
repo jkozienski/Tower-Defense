@@ -36,10 +36,11 @@ private:
         sf::Sprite sprite;
     };
     std::vector<Decoration> decorations;
+    sf::VertexArray worldSprites{sf::Quads};
     sf::Sprite cave, gate;
     void positionStructures();
     void buildDecorations();
-    void drawDecorations(sf::RenderTarget& target) const;
+    void drawDecorations(sf::RenderTarget& target);
 	std::unique_ptr<Player> player;
 	std::unique_ptr<WaveManager> waveManager;
 	std::vector<std::unique_ptr<Tower>> towers;

@@ -10,6 +10,7 @@
 #include "resources/TextureManager.h"
 #include "entities/Player.h"
 
+class SpriteBatch;
 class Enemy {
     friend struct GameTests;
     friend class TrapField;
@@ -100,7 +101,7 @@ public:
     double advanceStatuses(double seconds, Player& owner);
     int poisonCount() const;
     void appendEffects(sf::VertexArray& mesh) const;
-    void drawStatus(sf::RenderTarget& target) const;
+    void drawStatus(SpriteBatch& target) const;
     void setDamageSink(DamageSink* sink) { feedback = sink; }
     bool carriesUpgrade() const { return carrier; }
     void setCarrier(bool value) { carrier = value; }

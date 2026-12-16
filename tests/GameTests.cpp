@@ -1,3 +1,4 @@
+#include "resources/SpriteBatch.h"
 #include "core/Game.h"
 #include "states/GameState.h"
 #include "states/GameOverState.h"
@@ -35,6 +36,46 @@ void testAtlas() {
     auto first = world.towers.sprite("archer");
     first.setRotation(90);
     CHECK(world.towers.sprite("archer").getRotation() == 0);
+
+    // Compare the same translucent layers with and without batching, including
+    // an untextured interleave, a texture change and a final implicit flush.
+    {
+        sf::RenderTexture canvas;
+        CHECK(canvas.create(160,160));
+        auto body = world.undead.sprite("fallen_knight_west_walk_0");
+        body.setPosition(78,108);
+        auto second = body;
+        second.move(18,-7);
+        second.setColor({172,225,182,155});
+        auto ice = world.traps.sprite("freeze");
+        ice.setScale(.25f,.25f);
+        ice.setPosition(80,90);
+        sf::RectangleShape stripe({120,10});
+        stripe.setPosition(20,82);
+        stripe.setFillColor({255,0,0,130});
+        auto paint = [&](auto& out) {
+            out.draw(body);
+            out.draw(second);
+            out.draw(stripe);
+            out.draw(ice);
+            out.draw(second);
+        };
+        canvas.clear(sf::Color::Transparent);
+        paint(canvas);
+        canvas.display();
+        const auto reference = canvas.getTexture().copyToImage();
+        canvas.clear(sf::Color::Transparent);
+        sf::VertexArray storage;
+        {
+            SpriteBatch batch(canvas,storage);
+            paint(batch);
+            CHECK(storage.getVertexCount()==4);
+        }
+        CHECK(storage.getVertexCount()==0);
+        canvas.display();
+        const auto actual = canvas.getTexture().copyToImage();
+        CHECK(std::memcmp(actual.getPixelsPtr(),reference.getPixelsPtr(),160*160*4)==0);
+    }
 
     // Reassemble every source PNG with the GPU, including the transparent gutters.
     sf::RenderTexture target;
@@ -957,7 +998,9 @@ struct GameTests {
             auto capture = [&](int row) {
                 poses.setView(sf::View(sf::FloatRect(232.f-64.f*static_cast<float>(id),
                                                      232.f-64.f*static_cast<float>(row),192,128)));
-                tower->render(&poses);
+                sf::VertexArray storage;
+                SpriteBatch batch(poses,storage);
+                tower->render(batch);
             };
             CHECK(tower->base.getTexture() == tower->weapon.getTexture());
             CHECK(tower->base.getTextureRect() == tower->textureManager->getWorldAtlas().towers.at(Tower::art[id].base).rect);
@@ -1273,7 +1316,9 @@ struct GameTests {
                     unit.applyStatus(e,tower->combat);
                     if (e==Element::Ice) unit.freeze(1.5);
                     unit.render(&target);
-                    unit.drawStatus(target);
+                    sf::VertexArray storage;
+                    SpriteBatch batch(target,storage);
+                    unit.drawStatus(batch);
                     unit.appendEffects(mesh);
                 }
                 target.draw(mesh);
@@ -1879,8 +1924,10 @@ struct GameTests {
                 enemy.setPosition(tower->getPosition()+sf::Vector2f(120,0));
                 tower->fire(enemy);
                 tower->projectile->update(.075f);
-                tower->render(&sheet);
-                tower->drawEffects(sheet);
+                sf::VertexArray storage;
+                SpriteBatch batch(sheet,storage);
+                tower->render(batch);
+                tower->drawEffects(batch);
             }
             enemy.setPosition(savedPosition);
             int column = 0;
