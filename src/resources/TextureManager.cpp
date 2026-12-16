@@ -13,6 +13,11 @@ const WorldAtlas& TextureManager::getWorldAtlas() {
     return *world;
 }
 
+const UIAtlas& TextureManager::getUIAtlas() {
+    if (!ui) ui.emplace();
+    return *ui;
+}
+
 const sf::Font& TextureManager::getFont() {
     if (!fontLoaded) {
         if (!font.loadFromFile("assets/fonts/04B_30__.TTF")) throw std::runtime_error("Cannot load UI font");

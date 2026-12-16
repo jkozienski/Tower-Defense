@@ -36,6 +36,9 @@ add_library(TowerDefenseCore STATIC
     src/game/Progression.cpp
     src/resources/SoundManager.cpp
     src/resources/SpriteAtlas.cpp
+    src/resources/UIAtlas.cpp
+    src/ui/DesignSystem.cpp
+    $<$<CONFIG:Debug>:src/ui/Playground.cpp>
     src/resources/TextureManager.cpp
     src/resources/WorldAtlas.cpp
     src/states/GameOverState.cpp
@@ -48,6 +51,7 @@ add_library(TowerDefenseCore STATIC
     src/ui/FloatingDamageText.cpp
     src/ui/MenuUI.cpp
 )
+target_compile_definitions(TowerDefenseCore PUBLIC $<$<CONFIG:Debug>:TD_UI_PLAYGROUND>)
 target_include_directories(TowerDefenseCore PUBLIC src)
 target_compile_features(TowerDefenseCore PUBLIC cxx_std_20)
 target_link_libraries(TowerDefenseCore PUBLIC sfml-graphics sfml-audio)
@@ -81,7 +85,7 @@ game_executable(TowerDefense src/main.cpp)
 
 if(BUILD_TESTING)
     game_executable(GameTests tests/GameTests.cpp)
-    foreach(scenario IN ITEMS atlas terrain display upgrades gui routes player progression waves combat hitboxes traps scores lifecycle)
+    foreach(scenario IN ITEMS atlas ui_atlas terrain display upgrades gui routes player progression waves combat hitboxes traps scores lifecycle)
         add_test(NAME ${scenario} COMMAND GameTests ${scenario})
         set_tests_properties(${scenario} PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
     endforeach()

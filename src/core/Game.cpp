@@ -89,8 +89,37 @@ void Game::updateDt() {
 void Game::dispatchEvent(sf::Event& event, bool focused) {
     if (event.type == sf::Event::LostFocus || event.type == sf::Event::GainedFocus || !focused) {
         waitForRelease = true;
+#ifdef TD_UI_PLAYGROUND
+        f8Held=false;
+        if (playground) playground->cancel();
+#endif
         return;
     }
+#ifdef TD_UI_PLAYGROUND
+    if (event.type==sf::Event::KeyReleased && event.key.code==sf::Keyboard::F8) f8Held=false;
+    if (event.type==sf::Event::KeyPressed && event.key.code==sf::Keyboard::F8) {
+        if (f8Held || display.confirming()) return;
+        f8Held=true;
+        if (playground) {
+            playground.reset();
+            waitForRelease=true;
+        } else {
+            try {
+                playground.emplace(textureManager.getUIAtlas(),textureManager.getFont());
+            } catch (const std::exception& error) {
+                std::cerr << "UI Playground: " << error.what() << '\n';
+            }
+        }
+        return;
+    }
+    if (playground) {
+        if (!playground->event(event,window)) {
+            playground.reset();
+            waitForRelease=true;
+        }
+        return;
+    }
+#endif
     if (!waitForRelease) activeState->handleInput(event);
 }
 
@@ -109,6 +138,9 @@ void Game::updateSFMLEvents() {
 void Game::update() {
     updateSFMLEvents();
     if (!window.isOpen()) return;
+#ifdef TD_UI_PLAYGROUND
+    if (playground) return;
+#endif
 
     // SFML real-time polling reads global input, even when another app is active.
     const bool focused = window.hasFocus();
@@ -129,7 +161,20 @@ void Game::update() {
 
 void Game::render() {
     window.clear(sf::Color::Black);
-    activeState->render(&window);
+#ifdef TD_UI_PLAYGROUND
+    if (playground) {
+        try {
+            playground->render(window);
+        } catch (const std::out_of_range& error) {
+            std::cerr << "UI Playground: " << error.what() << '\n';
+            playground.reset();
+            waitForRelease = true;
+            activeState->render(&window);
+        }
+    }
+    else
+#endif
+        activeState->render(&window);
     window.display();
 }
 

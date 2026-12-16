@@ -6,6 +6,9 @@
 #include "core/State.h"
 #include "core/Display.h"
 #include "game/Progression.h"
+#ifdef TD_UI_PLAYGROUND
+#include "ui/Playground.h"
+#endif
 
 class Game
 {
@@ -18,6 +21,10 @@ private:
 	Display display;
     sf::Event sfEvent;
     bool waitForRelease = false;
+#ifdef TD_UI_PLAYGROUND
+    std::optional<ui::Playground> playground;
+    bool f8Held = false;
+#endif
     void dispatchEvent(sf::Event& event, bool focused);
 
 	sf::Clock dtClock;

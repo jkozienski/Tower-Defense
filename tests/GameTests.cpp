@@ -1,5 +1,6 @@
 #include "resources/SpriteBatch.h"
 #include "core/Game.h"
+#include "ui/DesignSystem.h"
 #include "states/GameState.h"
 #include "states/GameOverState.h"
 #include "states/HighScoreState.h"
@@ -1981,6 +1982,88 @@ struct GameTests {
         CHECK(play.transition().screen == Screen::Menu);
     }
 
+    void uiAtlas() {
+        auto& assets=game.textureManager;
+        const auto& atlas=assets.getUIAtlas();
+        CHECK(&atlas==&assets.getUIAtlas());
+        std::size_t total=0;
+        for (int i=0;i<10;++i) {
+            const auto& sheet=atlas[Sheet(i)];
+            CHECK(!sheet.texture().isSmooth() && !sheet.texture().isRepeated());
+            const auto image=sheet.texture().copyToImage();
+            CHECK(image.getPixel(0,0).a<8);
+            for (const auto& [name,region] : sheet.entries()) {
+                CHECK(sheet.sprite(name).getTexture()==&sheet.texture());
+                const auto& b=region.rect;
+                bool visible=false;
+                for (int y=0;y<b.height && !visible;y+=3)
+                    for (int x=0;x<b.width && !visible;x+=3)
+                        visible=image.getPixel(unsigned(x+b.left),unsigned(y+b.top)).a>127;
+                CHECK(visible);
+                ++total;
+            }
+        }
+        CHECK(total==271);
+        ui::Scroll scroll;
+        scroll.move(99,10,5);
+        CHECK(scroll.first==5);
+        scroll.move(-20,10,5);
+        CHECK(scroll.first==0);
+        CHECK(ui::Canvas::sliderValue({0,0,100,20},50)==.5f);
+        CHECK(ui::Canvas::sliderValue({0,0,100,20},200)==1.f);
+        auto key=[&](sf::Keyboard::Key code) {
+            sf::Event e{};
+            e.type=sf::Event::KeyPressed;
+            e.key.code=code;
+            game.dispatchEvent(e,true);
+            e.type=sf::Event::KeyReleased;
+            game.dispatchEvent(e,true);
+        };
+        auto* original=game.activeState.get();
+        key(sf::Keyboard::F8);
+#ifdef TD_UI_PLAYGROUND
+        CHECK(game.playground);
+        const auto capture=[&](unsigned width,unsigned height,const std::string& tag) {
+            sf::RenderTexture target;
+            CHECK(target.create(width,height));
+            Display::fitView(target);
+            game.playground->render(target);
+            target.display();
+            const auto image=target.getTexture().copyToImage();
+            CHECK(image.getPixel(width/2,45)!=sf::Color::Transparent);
+            if (std::getenv("TD_GUI_CAPTURE")) CHECK(image.saveToFile("ui-"+tag+".png"));
+        };
+        capture(1296,720,"controls");
+        capture(1024,768,"1024");
+        capture(1920,1080,"1920");
+        if (sf::Texture::getMaximumSize()>=2560) capture(2560,1440,"2560");
+        const auto pixel=game.window.mapCoordsToPixel({510.f,535.f});
+        sf::Event move{};
+        move.type=sf::Event::MouseMoved;
+        move.mouseMove={pixel.x,pixel.y};
+        game.dispatchEvent(move,true);
+        capture(1296,720,"tooltip");
+        key(sf::Keyboard::Num2);
+        capture(1296,720,"rewards");
+        key(sf::Keyboard::Num3);
+        for (int i=0;i<10;++i) {
+            capture(1296,720,"atlas-"+std::to_string(i+1));
+            key(sf::Keyboard::Right);
+        }
+        key(sf::Keyboard::Num4);
+        capture(1296,720,"style");
+        key(sf::Keyboard::Num1);
+        for (int i=0;i<5;++i) key(sf::Keyboard::Tab);
+        key(sf::Keyboard::Enter);
+        capture(1296,720,"modal");
+        key(sf::Keyboard::Escape);
+        CHECK(game.playground);
+        key(sf::Keyboard::F8);
+        CHECK(!game.playground);
+#endif
+        CHECK(original==game.activeState.get());
+    }
+
     void gui() {
         feedbackMenu();
         sf::RenderTexture target;
@@ -2120,7 +2203,8 @@ int main(int argc, char** argv) try {
         return 0;
     }
     GameTests tests;
-    if (scenario == "display") tests.displayTest();
+    if (scenario == "ui_atlas") tests.uiAtlas();
+    else if (scenario == "display") tests.displayTest();
     else if (scenario == "simulate") tests.simulate();
     else if (scenario == "simulate-max") tests.simulate(true);
     else if (scenario == "simulate-long") tests.simulate(true,true);
