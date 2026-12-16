@@ -36,6 +36,8 @@ private:
         sf::Sprite sprite;
     };
     std::vector<Decoration> decorations;
+    sf::Sprite cave, gate;
+    void positionStructures();
     void buildDecorations();
     void drawDecorations(sf::RenderTarget& target) const;
 	std::unique_ptr<Player> player;

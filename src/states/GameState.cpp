@@ -171,6 +171,8 @@ void GameState::render(sf::RenderTarget* target)
     if (map) {
         map->render(target);
         if (preview || !gameplayUI->placing()) drawDecorations(*target);
+        target->draw(cave);
+        target->draw(gate);
     }
     if (debug && map) {
         target->draw(arrows);
@@ -204,6 +206,21 @@ void GameState::render(sf::RenderTarget* target)
         notice.render(target);
     }
     if (paused) renderPause(*target);
+}
+
+void GameState::positionStructures() {
+    const auto& structures = textureManager->getWorldAtlas().structures;
+    // Both maps enter from the left and exit beyond the right edge of the view.
+    // Align the doorways with the visible road, keeping the simulation endpoints intact.
+    cave = structures.sprite("cave_E");
+    cave.setScale(.155f,.155f);
+    cave.setPosition(battlefield.left+5.f, map->getPathTile().y+4.f);
+
+    gate = structures.sprite("gate_W");
+    // The west-facing atlas anchor is on the battlements, above the doorway.
+    gate.setOrigin(135.f,285.f);
+    gate.setScale(.173f,.173f);
+    gate.setPosition(battlefield.left+battlefield.width-7.f, map->getEndTilePosition().y);
 }
 
 void GameState::buildDecorations() {
@@ -272,6 +289,7 @@ void GameState::regenerate(const MapGenerationConfig& config, const std::string&
     } else {
         map = std::make_unique<Map>(std::move(*route),48.f,48.f,textureManager,battlefield);
     }
+    positionStructures();
     buildDecorations();
     startButton.setEnabled(true);
     previewHint.setString("F3  -  Route and seed");

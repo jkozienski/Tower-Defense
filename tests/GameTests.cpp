@@ -366,10 +366,27 @@ struct GameTests {
         game.render();
         play.regenerate(config);
         CHECK(play.fromFile && play.map->getPathDistance() == 32);
+        const auto checkStructures = [&] {
+            const auto& atlas = game.textureManager.getWorldAtlas().structures;
+            const auto& route = play.map->waypoints();
+            CHECK(play.cave.getTextureRect() == atlas.at("cave_E").rect);
+            CHECK(play.gate.getTextureRect() == atlas.at("gate_W").rect);
+            CHECK(play.cave.getGlobalBounds().contains(39.f,route.front().y));
+            CHECK(play.gate.getGlobalBounds().contains(1256.f,route.back().y));
+            CHECK(route.front().x == 24.f && route.back().x == 1320.f);
+            for (const auto* sprite : {&play.cave,&play.gate}) {
+                const auto bounds = sprite->getGlobalBounds();
+                CHECK(bounds.left >= 0 && bounds.left+bounds.width <= 1296);
+                CHECK(bounds.top >= 39 && bounds.top+bounds.height <= 518);
+            }
+        };
+        checkStructures();
         click(700);
         CHECK(play.seed == 43 && !play.fromFile && play.level == Difficulty::Medium);
+        checkStructures();
         click(150);
         CHECK(play.level == Difficulty::Hard && play.preview && !play.gameplayUI);
+        checkStructures();
         sf::Event key{};
         key.type = sf::Event::KeyReleased;
         key.key.code = sf::Keyboard::F3;
