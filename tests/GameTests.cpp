@@ -1541,9 +1541,9 @@ struct GameTests {
         shoot(b);
         auto after = renderPanel();
         bool changed = false;
-        // The kills row is centered at statsTop (46) + 248.
-        for (unsigned y=284; y<304; ++y)
-            for (unsigned x=705; x<875; ++x)
+        // Kills in the Attributes value column.
+        for (unsigned y=353; y<382; ++y)
+            for (unsigned x=1076; x<1251; ++x)
                 changed |= before.getPixel(x,y) != after.getPixel(x,y);
         CHECK(changed && play.upgradeUI.inspecting());
         if (std::getenv("TD_GUI_CAPTURE")) CHECK(after.saveToFile("tower-combat.png"));
@@ -1806,6 +1806,27 @@ struct GameTests {
         p.decreaseHealth(2);
         CHECK(p.apply({Capacity,1}) && p.getMaxHP() == 12 && p.getHealth() == 10);
         CHECK(p.apply({Heal,2}) && p.getHealth() == 12);
+        // Isolated display fixtures leave the run and its upgrade draft unchanged.
+        for (std::size_t i=0;i<5;++i) {
+            auto t=ui.createTower(i%3);
+            t->setPosition(144,48);
+            if (i) {
+                CHECK(t->apply({static_cast<Kind>(FireInfusion+i-1),2}));
+                CHECK(t->apply({Damage,2}) && t->apply({Speed,2}) && t->apply({Critical,1}));
+                t->combat.kills=123456;
+                t->combat.damageHundredths=9876543210LL;
+            }
+            play.towers.push_back(std::move(t));
+            CHECK(play.upgradeUI.inspect({160,70},play.towers));
+            capture("stats-model-"+std::to_string(i));
+            if (i==1) {
+                captureScreenSizes("stats-fire");
+                CHECK(play.upgradeUI.inspect({1112,170},play.towers));
+                capture("stats-fire-elements");
+            }
+            play.upgradeUI.closeStats();
+            play.towers.clear();
+        }
         purchases(play);
         for (auto& t : play.towers) {
             const float radius = t->radius(), interval = t->interval();
@@ -1924,9 +1945,23 @@ struct GameTests {
         CHECK(play.upgradeUI.inspecting());
         click(160,70);
         CHECK(play.upgradeUI.inspecting());
-        click(1208,393);
+        click(1012,170);
+        CHECK(play.upgradeUI.tab==UpgradeUI::Tab::Combat);
+        capture("stats-combat");
+        click(1112,170);
+        CHECK(play.upgradeUI.tab==UpgradeUI::Tab::Elements);
+        capture("stats-elements");
+        click(1212,170);
+        CHECK(play.upgradeUI.tab==UpgradeUI::Tab::Upgrades);
+        capture("stats-upgrades");
+        click(1233,224);
+        CHECK(play.upgradeUI.page==1);
         capture("stats-page-two");
-        click(1226,84);
+        click(1120,224);
+        CHECK(play.upgradeUI.page==0);
+        click(910,170);
+        CHECK(play.upgradeUI.tab==UpgradeUI::Tab::Attributes);
+        click(1248,67);
         CHECK(!play.upgradeUI.inspecting());
         while (p.apply({Capacity,2})) {}
         while (p.apply({Discount,2})) {}

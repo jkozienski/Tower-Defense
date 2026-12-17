@@ -10,6 +10,20 @@ const sf::Color gold(255,215,49);
 const sf::Color colors[] = {{194,194,194},{65,169,255},{203,104,255}};
 const char* tiers[] = {"Common","Rare","Epic"};
 
+void towerFrame(sf::RenderTarget& out,const ui::Canvas& c,ui::Box b) {
+    c.panel(b,28);
+    sf::RectangleShape inset({b.width-24,b.height-24});
+    inset.setPosition(b.left+12,b.top+12);
+    inset.setOutlineThickness(3);
+    inset.setOutlineColor({116,73,42});
+    inset.setFillColor({37,26,21,210});
+    out.draw(inset);
+    inset.setFillColor(sf::Color::Transparent);
+    inset.setOutlineThickness(-2);
+    inset.setOutlineColor({28,17,12});
+    out.draw(inset);
+}
+
 struct CardInfo {
     ui::Icon icon;
     const char* effect;
@@ -58,17 +72,6 @@ sf::FloatRect UpgradeUI::cardBox(std::size_t i, std::size_t count) {
     constexpr float step=368.f;
     const float center=648.f+step*(float(i)-(float(count)-1)/2);
     return {center-166,120,332,432};
-}
-
-void UpgradeUI::label(sf::RenderTarget& out, const std::string& value, float x, float y,
-                      unsigned pixels, sf::Color color) const {
-    sf::Text text(value,font,pixels);
-    text.setFillColor(color);
-    text.setOutlineColor({32,18,13});
-    text.setOutlineThickness(2);
-    const auto b = text.getLocalBounds();
-    text.setPosition(std::round(x-b.left-b.width/2),std::round(y-b.top-b.height/2));
-    out.draw(text);
 }
 
 bool UpgradeUI::click(sf::Vector2f pos, UpgradeDraft& draft, const UpgradeDraft::Towers& towers) const {
@@ -156,7 +159,7 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
         return;
     }
     if (!draft.active() && inspected && *inspected < towers.size()) {
-        renderStats(out,*towers[*inspected],*inspected);
+        renderStats(out,*towers[*inspected],*inspected,cursor);
         return;
     }
     if (dismissed && dismissed->contains(cursor)) return;
@@ -165,7 +168,7 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
         const auto& m = t->local();
         ui::Canvas c(out,assets.getUIAtlas(),font);
         const float left = cursor.x<648 ? 810.f : 24.f;
-        c.panel({left,70,462,436},16);
+        towerFrame(out,c,{left,70,462,436});
         const auto& model = t->appearance();
         auto icon = assets.getWorldAtlas().towers.sprite(model.icon);
         icon.setScale(.18f,.18f);
@@ -220,131 +223,226 @@ void UpgradeUI::render(sf::RenderTarget& out, sf::Vector2f cursor, const Upgrade
 }
 
 namespace {
-constexpr float statsTop = 46;
-const sf::FloatRect statsClose{524,6,54,48}, previousPage{394,328,48,38}, nextPage{510,328,48,38};
-constexpr float statsHeight = 472;
-float panelLeft(const Tower& tower) {
-    return tower.footprint().left < 624 ? 676.f : 36.f;
-}
+constexpr float top=42, width=428, height=542;
+const ui::Box closeBox{384,10,34,34}, prevBox{252,164,42,38}, nextBox{364,164,42,38};
+constexpr std::array tabs{"Attributes","Combat","Elements","Upgrades"};
+ui::Box tabBox(std::size_t i) { return {14+100.f*float(i),108,100,42}; }
+float panelLeft(const Tower& tower) { return tower.footprint().left<624 ? 848.f : 20.f; }
+
 std::string damageTotal(std::int64_t n) {
-    auto result = std::to_string(n/100);
-    if (n%100) result += (n%100 < 10 ? ".0" : ".") + std::to_string(n%100);
+    auto result=std::to_string(n/100);
+    if (n%100) result+=(n%100<10 ? ".0" : ".")+std::to_string(n%100);
     return result;
+}
+
+std::string compact(float value) {
+    auto result=number(value);
+    if (result.ends_with(".00")) result.resize(result.size()-3);
+    return result;
+}
+
+constexpr bool beneficial(float delta,bool lowerBetter) {
+    return lowerBetter ? delta<0 : delta>0;
+}
+static_assert(beneficial(-.1f,true) && !beneficial(.1f,true));
+static_assert(beneficial(1,false) && !beneficial(-1,false));
+
+struct Attribute {
+    ui::Icon icon;
+    const char* name;
+    std::string value;
+    float delta;
+    const char* unit;
+    bool lowerBetter=false;
+};
+
+auto attributes(const Tower& t) {
+    const auto& m=t.local();
+    const float hit=float(t.hitHundredths())/100;
+    const float base=hit/m.factor(Damage);
+    const float interval=t.interval(), initial=t.fireInterval.asSeconds();
+    const float dps=hit/interval*(1.f+float(m[Critical]*(t.criticalPercent()-100))/10000.f);
+    return std::array{
+        Attribute{{Sheet::Combat,"damage"},"Damage",damageTotal(t.hitHundredths()),hit-base,""},
+        Attribute{{Sheet::Combat,"speed"},"Attack Speed",number(interval)+" s",interval-initial," s",true},
+        Attribute{{Sheet::Combat,"power"},"DPS",number(dps),dps-base/initial,""},
+        Attribute{{Sheet::Combat,"range"},"Range",compact(t.radius())+" px",t.radius()-t.radius()/m.factor(Range)," px"},
+        Attribute{{Sheet::Combat,"critical"},"Critical Chance",std::to_string(m[Critical])+"%",float(m[Critical]),"%"}
+    };
+}
+
+struct Pair { Element a,b; const char* name; Reaction reaction; };
+constexpr Pair pairs[]{
+    {Element::Fire,Element::Ice,"Thermal Shock",Reaction::ThermalShock},
+    {Element::Fire,Element::Poison,"Toxic Explosion",Reaction::ToxicExplosion},
+    {Element::Fire,Element::Lightning,"Overload",Reaction::Overload},
+    {Element::Ice,Element::Lightning,"Superconduct",Reaction::Superconduct},
+    {Element::Poison,Element::Lightning,"Toxic Chain",Reaction::ToxicChain},
+    {Element::Ice,Element::Poison,"Frost Venom",Reaction::FrostVenom}
+};
+ui::Icon elementIcon(Element e) {
+    constexpr const char* ids[]{"mastery","fire_icon","ice_icon","poison_icon","lightning_icon"};
+    return {Sheet::Elements,ids[static_cast<unsigned>(e)]};
+}
+std::string effect(Reaction r,const Modifiers& m) {
+    using namespace balance::reactions;
+    const double power=m.factor(ReactionDamage);
+    auto percent=[&](double factor) { return "+"+compact(float(factor*100*power))+"%"; };
+    switch (r) {
+    case Reaction::ThermalShock: return percent(thermal)+" DMG";
+    case Reaction::ToxicExplosion: return "+"+compact(float(toxicHp*power))+" AoE";
+    case Reaction::Overload: return percent(overload)+" AoE";
+    case Reaction::Superconduct: return percent(physicalBonus)+" Phys";
+    case Reaction::ToxicChain: return "Up to "+std::to_string(chainTargets)+" foes";
+    case Reaction::FrostVenom: return percent(venomBonus)+" DoT";
+    default: return {};
+    }
 }
 }
 
-bool UpgradeUI::inspect(sf::Vector2f pos, const UpgradeDraft::Towers& towers) {
-    if (inspected && *inspected < towers.size()) {
-        const auto& tower = *towers[*inspected];
+bool UpgradeUI::inspect(sf::Vector2f pos,const UpgradeDraft::Towers& towers) {
+    if (inspected && *inspected<towers.size()) {
+        const auto& tower=*towers[*inspected];
         if (tower.footprint().contains(pos)) {
-            dismissed = tower.footprint();
+            dismissed=tower.footprint();
             closeStats();
             return true;
         }
-        const sf::Vector2f p = pos - sf::Vector2f(panelLeft(tower),statsTop);
-        if (sf::FloatRect(0,0,584,statsHeight).contains(p)) {
-            if (statsClose.contains(p)) closeStats();
-            else if (previousPage.contains(p) && page) --page;
-            else if (nextPage.contains(p) &&
-                     (page+1)*pageSize < tower.upgradesTaken().size()) ++page;
+        const auto p=pos-sf::Vector2f(panelLeft(tower),top);
+        if (ui::Box(0,0,width,height).contains(p)) {
+            if (closeBox.contains(p)) {
+                closeStats();
+                return true;
+            }
+            for (std::size_t i=0;i<tabs.size();++i)
+                if (tabBox(i).contains(p)) tab=static_cast<Tab>(i);
+            if (tab==Tab::Upgrades) {
+                if (prevBox.contains(p) && page) --page;
+                if (nextBox.contains(p) && (page+1)*pageSize<tower.upgradesTaken().size()) ++page;
+            }
             return true;
         }
     }
     closeStats();
-    for (std::size_t i=0; i<towers.size(); ++i) {
+    for (std::size_t i=0;i<towers.size();++i) {
         if (!towers[i]->footprint().contains(pos)) continue;
         dismissed.reset();
-        inspected = i;
+        inspected=i;
         return true;
     }
     return false;
 }
 
-void UpgradeUI::renderStats(sf::RenderTarget& out, const Tower& tower, std::size_t index) const {
-    const float left = panelLeft(tower);
-    constexpr float top = statsTop;
+void UpgradeUI::renderStats(sf::RenderTarget& out,const Tower& tower,std::size_t index,sf::Vector2f cursor) const {
+    const float left=panelLeft(tower);
     ui::Canvas c(out,assets.getUIAtlas(),font);
-    c.panel({left,top,584,statsHeight},16);
-    auto line = [&](const std::string& str, float x, float y, unsigned size = 16,
-                    sf::Color color = sf::Color::White, bool right = false, float width = 365.f) {
-        sf::Text text(str,font,size);
-        text.setFillColor(color);
-        auto bounds = text.getLocalBounds();
-        while (bounds.width > width && size > 10) {
-            text.setCharacterSize(--size);
-            bounds = text.getLocalBounds();
-        }
-        text.setPosition(std::round(left+x-bounds.left-(right ? bounds.width : 0.f)),
-                         std::round(top+y-bounds.top-bounds.height/2));
-        out.draw(text);
+    auto box=[&](ui::Box b) { b.left+=left; b.top+=top; return b; };
+    auto rule=[&](float y,bool strong=true) {
+        sf::RectangleShape line({width-42,strong ? 2.f : 1.f});
+        line.setPosition(left+21,top+y);
+        line.setFillColor(strong ? sf::Color(181,133,81) : sf::Color(94,68,51));
+        out.draw(line);
     };
-    const auto& model = tower.appearance();
-    auto icon = assets.getWorldAtlas().towers.sprite(model.icon);
-    icon.setScale(.16f,.16f);
-    icon.setPosition(left+44,top+61);
-    out.draw(icon);
-    line(std::string(model.name)+" Tower",80,25,22,gold);
-    line("Tower " + std::to_string(index+1) + "   Built for wave " + std::to_string(tower.builtForWave()),80,52,14);
-    c.icon({Sheet::General,"close"},{left+532,top+12,36,36});
-    line("Attributes",30,79,17,gold);
-    const float damage = static_cast<float>(tower.hitHundredths())/100.f;
-    const float rate = 1.f/tower.interval();
-    const int chance = tower.local()[Critical];
-    auto attribute = [&](const char* title, float x, float y, const std::string& stat) {
-        line(title,x,y,15);
-        line(stat,x+248,y,15,ui::theme::paper,true,104);
-    };
-    attribute("Damage",30,105,number(damage));
-    attribute("Attack speed",30,128,number(rate)+"/s");
-    attribute("DPS",30,151,number(damage*rate*(1.f+static_cast<float>(chance*(tower.criticalPercent()-100))/10000.f)));
-    attribute("Range",308,105,number(tower.radius())+" px");
-    attribute("Critical chance",308,128,std::to_string(chance)+"%");
-    attribute("Crit damage",308,151,std::to_string(tower.criticalPercent())+"%");
-    c.icon({Sheet::Combat,"attack"},{left+24,top+166,26,26});
-    line("Combat Statistics",56,179,17,gold);
-    c.icon({Sheet::Combat,"fire"},{left+280,top+192,24,24});
-
-    const auto& stats = tower.stats();
-    auto cell = [&](const std::string& str, float x, float y, sf::Color color = sf::Color::White) {
-        line(str,x,y,15,color,false,250);
-    };
-    const auto& m = tower.local();
-    const auto infusion = m.infusion();
-    cell(infusion == Count ? "No element" : std::string(definitions[infusion].name)+" "+
-         std::to_string(m.chance())+"%",30,204,art::tint(m.element()));
-    cell("Element DMG "+damageTotal(stats.elementalHundredths),308,204);
-    cell("Reactions "+std::to_string(stats.reactions),30,226);
-    cell("Reaction DMG "+damageTotal(stats.reactionHundredths),308,226);
-    cell("Kills "+std::to_string(stats.kills),30,248);
-    cell("Total Damage "+damageTotal(stats.damageHundredths),308,248,{255,150,95});
-    cell("Shots Fired "+std::to_string(stats.shots),30,270);
-    cell("Critical Hits "+std::to_string(stats.criticalHits),308,270,gold);
-    cell("Coins Earned "+std::to_string(stats.coins),30,292,gold);
-    cell("Waves Survived "+std::to_string(tower.wavesSurvived()),308,292);
-    line("Bonus DMG +"+std::to_string(m[ElementalDamage])+"%    Reaction +"+
-         std::to_string(m[ReactionDamage])+"%    Duration +"+std::to_string(m[EffectDuration])+"%",
-         30,314,14,colors[0],false,518);
-
-    const auto& cards = tower.upgradesTaken();
-    line("Upgrades ("+std::to_string(cards.size())+")",30,347,18,gold);
-    if (cards.empty()) line("No upgrades yet",30,379,16,colors[0]);
-    if (cards.size() > pageSize) {
-        const auto pages = (cards.size()+pageSize-1)/pageSize;
-        if (page) line("<",407,347,20,gold);
-        label(out,std::to_string(page+1)+"/"+std::to_string(pages),left+476,top+347,14);
-        if (page+1 < pages) line(">",526,347,20,gold);
+    towerFrame(out,c,{left,top,width,height});
+    const auto& m=tower.local();
+    const auto element=m.element();
+    const auto& stats=tower.stats();
+    auto sprite=assets.getWorldAtlas().towers.sprite(tower.appearance().icon);
+    sprite.setScale(.25f,.25f);
+    sprite.setPosition(left+70,top+95);
+    out.draw(sprite);
+    c.text(box({118,22,263,39}),std::string(tower.appearance().name)+" Tower",23,gold,true);
+    c.text(box({119,65,112,29}),"Element",15,ui::theme::paper,true);
+    constexpr const char* names[]{"None","Fire","Ice","Poison","Lightning"};
+    if (element!=Element::None) c.icon(elementIcon(element),box({226,59,39,39}));
+    c.text(box({265,64,140,30}),names[static_cast<unsigned>(element)],16,art::tint(element),true);
+    c.icon({Sheet::General,"close"},box(closeBox),box(closeBox).contains(cursor) ? gold : ui::theme::paper);
+    for (std::size_t i=0;i<tabs.size();++i) {
+        const auto area=box(tabBox(i));
+        const bool active=static_cast<std::size_t>(tab)==i;
+        c.tab(area,"",active ? ui::State::Selected : area.contains(cursor) ? ui::State::Hover : ui::State::Normal);
+        c.text({area.left+5,area.top+4,area.width-10,34},tabs[i],13,active ? gold : ui::theme::paper);
     }
-    for (std::size_t i=page*pageSize; i<std::min(cards.size(),(page+1)*pageSize); ++i) {
-        const auto& item = cards[i];
-        const auto kind = item.card.kind;
-        const auto color = colors[item.card.rarity];
-        const float y = 379+static_cast<float>(i%pageSize)*30;
-        sf::RectangleShape stripe({4,26});
-        stripe.setPosition(left+30,top+y-13);
-        stripe.setFillColor(color);
-        out.draw(stripe);
-        line(definitions[kind].name,44,y,16,sf::Color::White,false,230);
-        line(tiers[item.card.rarity],286,y,14,color);
-        line("+"+std::to_string(item.amount)+(kind == Critical ? " pp" : "%"),552,y,16,color,true);
+    rule(150);
+    auto row=[&](float y,ui::Icon icon,const std::string& title,const std::string& value,
+                 const std::string& delta="",sf::Color color=ui::theme::paper) {
+        c.icon(icon,box({25,y+1,26,26}));
+        c.text(box({57,y,169,29}),title,14,ui::theme::paper,true);
+        c.text(box({228,y,delta.empty() ? 175.f : 85.f,29}),value,14,ui::theme::paper,true);
+        c.text(box({313,y,95,29}),delta,13,color,true);
+    };
+    auto metric=[&](float y,ui::Icon icon,const char* name,std::string value) {
+        row(y,icon,name,value);
+        rule(y+32,false);
+    };
+    if (tab==Tab::Attributes) {
+        float y=156;
+        for (const auto& a : attributes(tower)) {
+            const bool positive=a.delta>0;
+            const auto delta=std::abs(a.delta)<.005f ? "" :
+                std::string(positive ? "(+" : "(")+compact(a.delta)+a.unit+")";
+            row(y,a.icon,a.name,a.value,delta,beneficial(a.delta,a.lowerBetter) ? ui::theme::good : ui::theme::bad);
+            rule(y+29,false);
+            y+=30;
+        }
+        rule(307);
+        row(311,{Sheet::Combat,"kills"},"Kills",std::to_string(stats.kills));
+        rule(341,false);
+        row(344,{Sheet::General,"chart"},"Total Damage",damageTotal(stats.damageHundredths));
+    } else if (tab==Tab::Combat) {
+        metric(163,{Sheet::Combat,"kills"},"Kills",std::to_string(stats.kills));
+        metric(202,{Sheet::General,"chart"},"Total Damage",damageTotal(stats.damageHundredths));
+        metric(241,{Sheet::Combat,"projectile"},"Shots Fired",std::to_string(stats.shots));
+        metric(280,{Sheet::Combat,"critical"},"Critical Hits",std::to_string(stats.criticalHits));
+        metric(319,{Sheet::Combat,"critical_damage"},"Crit Damage",std::to_string(tower.criticalPercent())+"%");
+        metric(358,{Sheet::Combat,"gold"},"Coins Earned",std::to_string(stats.coins));
+        metric(397,{Sheet::General,"coin"},"Kill Reward","+"+std::to_string(m[Bounty])+"%");
+        metric(436,{Sheet::General,"flag"},"Waves Survived",std::to_string(tower.wavesSurvived()));
+        c.text(box({20,480,388,34}),"Tower "+std::to_string(index+1)+"   Built for wave "+std::to_string(tower.builtForWave()),14,gold);
+        return;
+    } else if (tab==Tab::Elements) {
+        metric(156,elementIcon(element),"Trigger Chance",std::to_string(m.chance())+"%");
+        metric(192,{Sheet::Elements,"mastery"},"Element DMG",damageTotal(stats.elementalHundredths));
+        metric(228,{Sheet::Elements,"reaction"},"Reactions",std::to_string(stats.reactions));
+        metric(264,{Sheet::Combat,"damage"},"Reaction DMG",damageTotal(stats.reactionHundredths));
+        c.text(box({20,302,388,34}),"Element +"+std::to_string(m[ElementalDamage])+"%    Reaction +"+std::to_string(m[ReactionDamage])+"%",14,ui::theme::good);
+        c.text(box({20,337,388,30}),"Duration +"+std::to_string(m[EffectDuration])+"%",14,ui::theme::good);
+    } else {
+        const auto& cards=tower.upgradesTaken();
+        c.text(box({25,165,220,36}),"Upgrades ("+std::to_string(cards.size())+")",17,gold,true);
+        if (cards.empty()) c.text(box({20,262,388,42}),"No upgrades yet",16);
+        const auto pages=(cards.size()+pageSize-1)/pageSize;
+        if (pages>1) {
+            if (page) c.icon({Sheet::Tabs,"prev"},box(prevBox));
+            if (page+1<pages) c.icon({Sheet::Tabs,"next"},box(nextBox));
+            c.text(box({294,165,70,36}),std::to_string(page+1)+"/"+std::to_string(pages),14);
+        }
+        for (std::size_t i=page*pageSize;i<std::min(cards.size(),(page+1)*pageSize);++i) {
+            const auto& item=cards[i];
+            const auto k=item.card.kind;
+            const float y=220+96.f*float(i%pageSize);
+            c.icon(info[k].icon,box({24,y,52,52}));
+            c.text(box({82,y,221,28}),definitions[k].name,15,gold,true);
+            c.text(box({82,y+29,220,26}),tiers[item.card.rarity],14,colors[item.card.rarity],true);
+            c.text(box({301,y,105,48}),"+"+std::to_string(item.amount)+(k==Critical || (k>=FireInfusion && k<=LightningInfusion) ? " pp" : "%"),15,ui::theme::good);
+            rule(y+70,false);
+        }
+        return;
+    }
+    rule(378);
+    c.text(box({25,384,377,33}),"Elemental Reactions",18,gold,true);
+    rule(418,false);
+    if (element==Element::None)
+        c.text(box({25,439,378,40}),"Infuse this tower to unlock reactions",14,ui::theme::muted);
+    float y=421;
+    for (const auto& pair : pairs) {
+        if (pair.a!=element && pair.b!=element) continue;
+        c.icon(elementIcon(element),box({22,y,29,29}));
+        c.text(box({51,y,18,29}),"+",13);
+        c.icon(elementIcon(pair.a==element ? pair.b : pair.a),box({69,y,29,29}));
+        c.text(box({102,y,174,29}),pair.name,13,ui::theme::paper,true);
+        c.text(box({277,y,130,29}),effect(pair.reaction,m),13,
+               pair.reaction==Reaction::ToxicChain ? ui::theme::paper : ui::theme::good);
+        y+=33;
     }
 }
