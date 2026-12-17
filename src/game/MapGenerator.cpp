@@ -88,7 +88,6 @@ Route MapGenerator::validate(Grid g) {
 }
 
 std::optional<Route> MapGenerator::generate(const MapGenerationConfig& c) {
-    // Keep five HUD rows, the top border and two exit columns outside the build area.
     const int w = c.width, h = c.height;
     if (w < 8 || h < 10 || w > 256 || h > 256 || c.minSegment < 1 ||
         c.minSegment > w || c.gap < 1 || c.gap >= w || c.minTurns < 2 ||
@@ -106,9 +105,9 @@ std::optional<Route> MapGenerator::generate(const MapGenerationConfig& c) {
         for (int i = spacing*(bends+1); i < w-1; ++i) ++runs[pick(0,bends)];
         const int reverse = bends >= 3 && pick(0,3) == 0 ? pick(1,bends-1) : -1;
         Grid g(h, std::vector<char>(w,'S'));
-        for (int y = 1; y <= h-6; ++y) std::fill(g[y].begin()+1,g[y].end()-2,'.');
-        // The score label occupies the top-right portion of the first build row.
-        std::fill(g[1].begin()+w*4/7,g[1].end(),'S');
+        for (int y=0;y<h;++y)
+            for (int x=0;x<w;++x)
+                if (!legacyMargin(x,y,w,h)) g[y][x]='.';
         Cell p{0,pick(2,h-6)};
         g[p.y][0] = 'X';
         int steps = 0;

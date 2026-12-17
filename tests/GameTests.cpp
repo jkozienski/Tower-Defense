@@ -942,6 +942,24 @@ struct GameTests {
         point(icon,true);
         CHECK(ui.placing() && !ui.freeCells.empty());
         CHECK(ui.buildSites.getVertexCount() == 4*ui.freeCells.size());
+        for (const auto& cell : ui.freeCells) {
+            CHECK(cell.top>=GameplayUI::barHeight && cell.top+cell.height<=GameplayUI::tabsTop);
+            CHECK(cell.left>=0 && cell.left+cell.width<=1296);
+            for (const auto* structure : {&play.cave,&play.gate}) {
+                const auto bounds = structure->getGlobalBounds();
+                CHECK(!bounds.contains(cell.left+24,cell.top+24));
+            }
+        }
+        for (auto position : {sf::Vector2f(984,72),{24,552},{1272,552},{600,504}}) {
+            point(position,false);
+            CHECK(ui.canBuy());
+        }
+        point({24,play.map->getPathTile().y-48},true);
+        CHECK(!ui.canBuy() && towers.empty());
+        point({1272,play.map->getEndTilePosition().y-48},true);
+        CHECK(!ui.canBuy() && towers.empty());
+        point({600,600},true);
+        CHECK(!ui.canBuy() && towers.empty());
         point({-2,72},true);
         CHECK(!ui.canBuy() && towers.empty());
         point(play.map->waypoints()[2],true);
@@ -1000,7 +1018,7 @@ struct GameTests {
             CHECK(ui.targetCell && ui.targetCell->left == 96);
             move({90,72});
             CHECK(ui.targetCell && ui.targetCell->left == 48);
-            move({47,72},true);
+            move({-1,72},true);
             CHECK(!ui.targetCell && towers.empty());
             move(play.map->waypoints()[1],true);
             CHECK(!ui.targetCell && towers.empty());
@@ -1016,6 +1034,15 @@ struct GameTests {
         CHECK(!ui.canBuy() && towers.size() == 1);
         ui.cancelPurchase();
         CHECK(play.player->getCoins() == balance::profile(play.level).money - balance::towers[0].price);
+        for (auto pos : {sf::Vector2f(984,72),{24,552},{1272,552},{600,504}}) {
+            move(icon,true);
+            move(pos,true);
+            CHECK(!ui.placing() && towers.back()->getPosition()==pos-sf::Vector2f(24,24));
+            move(icon,true);
+            move(pos,true);
+            CHECK(!ui.canBuy() && ui.placing());
+            ui.cancelPurchase();
+        }
     }
 
     void hitboxes() {

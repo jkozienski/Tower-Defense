@@ -50,6 +50,7 @@ public:
     sf::Vector2f getPathTile() const;
 
 
+    void configureBuildArea(sf::FloatRect field, sf::FloatRect entrance, sf::FloatRect gate);
     bool canPlaceTower(float x, float y) const;
 
     const std::vector<std::vector<char>>& getGrid() const;

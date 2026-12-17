@@ -317,6 +317,9 @@ void GameState::regenerate(const MapGenerationConfig& config, const std::string&
 void GameState::begin() {
     if (!preview || !map) return;
     const auto& profile = balance::profile(level);
+    map->configureBuildArea({0,GameplayUI::barHeight,window->getView().getSize().x,
+                             GameplayUI::tabsTop-GameplayUI::barHeight},
+                            cave.getGlobalBounds(),gate.getGlobalBounds());
     player = std::make_unique<Player>(profile.hp,0,profile.money,progression.levels);
     waveManager = std::make_unique<WaveManager>(map.get(),player.get(),textureManager,level,progression,&damageText,seed);
     gameplayUI = std::make_unique<GameplayUI>(window,textureManager,soundManager,waveManager.get(),player.get(),map.get());

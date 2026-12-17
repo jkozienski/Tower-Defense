@@ -111,14 +111,31 @@ const int& Map::getPathDistance() const {
     return this->pathDistance;
 }
 
-bool Map::canPlaceTower(float x, float y) const {
-    if (x < 0 || y < 0 || x >= this->getWidthMap() || y >= this->getHeightMap()) {
-            return false;
+void Map::configureBuildArea(sf::FloatRect field, sf::FloatRect entrance, sf::FloatRect gate) {
+    // Apply the current HUD after route validation. Preserve roads and authored
+    // obstacles inside the original play area, including on the fallback map.
+    // Keep each structure's height but ignore transparent side gutters extending
+    // into the next column. The road itself already blocks the doorway.
+    const auto footprint = [&](sf::FloatRect sprite) {
+        const float col = std::floor((sprite.left+sprite.width/2)/widthTile);
+        return sf::FloatRect(col*widthTile,sprite.top,widthTile,sprite.height);
+    };
+    const auto caveArea = footprint(entrance), gateArea = footprint(gate);
+    const auto size = getSize();
+    for (int y=0; y<size.y; ++y) {
+        for (int x=0; x<size.x; ++x) {
+            auto& tile = grid[y][x];
+            if (tile!='.' && !(tile=='S' && MapGenerator::legacyMargin(x,y,size.x,size.y))) continue;
+            const sf::FloatRect cell(float(x)*widthTile,float(y)*heightTile,widthTile,heightTile);
+            sf::FloatRect visible;
+            const bool fits = field.intersects(cell,visible) && visible==cell;
+            tile = fits && !caveArea.intersects(cell) && !gateArea.intersects(cell) ? '.' : 'S';
+        }
     }
+}
 
-    char tile = this->getTile(x, y);
-
-    return tile == '.';
+bool Map::canPlaceTower(float x, float y) const {
+    return getTile(x,y)=='.';
 }
 
 const std::vector<std::vector<char>>& Map::getGrid() const {

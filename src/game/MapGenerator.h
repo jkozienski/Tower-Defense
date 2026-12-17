@@ -26,6 +26,10 @@ struct Route {
 };
 
 namespace MapGenerator {
+    // Historical HUD margins still define the site count used to rate a route.
+    constexpr bool legacyMargin(int x,int y,int w,int h) {
+        return x==0 || x>=w-2 || y==0 || y>=h-5 || (y==1 && x>=w*4/7);
+    }
     Route validate(Grid grid);
     Route read(std::istream& input);
     std::optional<Route> generate(const MapGenerationConfig& config);
