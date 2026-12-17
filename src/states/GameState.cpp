@@ -20,7 +20,7 @@ GameState::GameState(sf::RenderWindow* renderWindow, TextureManager* texturesIn,
       startButton(font,{898,564,276,84},"Start Game",17),
       back(font,{102,564,214,84},"Return",17),
       upgradeUI(*texturesIn), preferences(std::move(settings)),
-      menu(font,{5,1,145,37},"Menu",17,sf::Color::Yellow),
+      menu(font,{4,0,120,GameplayUI::barHeight},"",14,sf::Color::Yellow),
       resume(font,{394,226,508,60},"Resume",34,sf::Color::White),
       numbers(font,{354,302,588,60},"",28,sf::Color::White),
       quieter(font,{422,378,62,60},"-",38,sf::Color::Yellow),
@@ -172,10 +172,11 @@ void GameState::render(sf::RenderTarget* target)
     if (gameplayUI->placing()) gameplayUI->renderPlacement(*target);
     else for (const auto& enemy : waveManager->getEnemies()) enemy->drawHealthOnHover(*target, mousePos);
     damageText.render(*target);
-    c.panel({0,0,1296,39},8);
-    c.panel({0,570,1296,150},11);
+    c.panel({0,0,1296,GameplayUI::barHeight},6);
+    c.panel({0,GameplayUI::shopTop,1296,720-GameplayUI::shopTop},7);
     menu.renderButton(c,ui::Tone::Wood);
-    c.icon({Sheet::General,"menu"},{13,5,29,29});
+    c.icon({Sheet::General,"menu"},{11,6,22,22});
+    c.text({31,menu.isPressed() ? 2.f : 0.f,82,GameplayUI::barHeight},"Menu",14);
     if (!draft->active()) {
         gameplayUI->render(*target,showGlobals && !gameplayUI->placing());
         drawHudStatus(c);
@@ -192,7 +193,7 @@ void GameState::render(sf::RenderTarget* target)
 }
 
 void GameState::drawHudStatus(const ui::Canvas& c) const {
-    const ui::Box message{385,535,600,35};
+    const ui::Box message{714,GameplayUI::tabsTop,566,30};
     if (!debug && !progression.failed() && rewardTime<=0 && !gameplayUI->placing() &&
         !upgradeUI.inspecting() && !gameplayUI->showingTrap() && !player->globals()[upgrades::Discount]) return;
     c.panel(message,7);
@@ -211,7 +212,7 @@ void GameState::drawHudStatus(const ui::Canvas& c) const {
     } else {
         const int discount = player->globals()[upgrades::Discount];
         if (discount) {
-            c.icon({Sheet::Combat,"discount"},{505,536,32,32});
+            c.icon({Sheet::Combat,"discount"},{831,593,24,24});
             c.text(message,"Build cost -"+std::to_string(discount)+"%",16,ui::theme::good);
         }
     }

@@ -74,15 +74,15 @@ void GameplayUI::updateHealth() {
     healthQuads.clear();
     healthSprites.resize(static_cast<std::size_t>(count));
     const auto& icons = textureManager->getUIAtlas()[Sheet::General];
-    const float step = std::min(23.f,130.f/float(count));
-    const float first = 225.f - step*float(count-1)/2;
+    const float step = std::min(20.f,116.f/float(count));
+    const float first = 212.f - step*float(count-1)/2;
     for (int i=0; i<count; ++i) {
         const int remaining = displayedHealth - 2*i;
         auto& heart = healthSprites[static_cast<std::size_t>(i)];
         heart = icons.sprite(remaining>=2 ? "heart" : remaining==1 ? "half" : "empty");
         const float scale = step/heart.getLocalBounds().width;
         heart.setScale(scale,scale);
-        heart.setPosition(std::round(first+float(i)*step),20);
+        heart.setPosition(std::round(first+float(i)*step),17);
         SpriteBatch::appendQuad(healthQuads,heart);
     }
 }
@@ -162,7 +162,7 @@ void GameplayUI::updatePlacement(float dt) {
     if (previewVisible && dt > 0 && gap.x*gap.x+gap.y*gap.y <= maxTravel*maxTravel)
         preview.setPosition(goal + gap*std::exp(-balance::previewResponse*dt));
     else preview.setPosition(goal);
-    previewVisible = mousePos.y >= 0 && mousePos.y < 528 && mousePos.x >= 0 &&
+    previewVisible = mousePos.y >= barHeight && mousePos.y < tabsTop && mousePos.x >= 0 &&
                      mousePos.x < window->getView().getSize().x;
     previewRange.setPosition(preview.getPosition());
 }
@@ -258,9 +258,9 @@ void GameplayUI::initTurretSprites() {
     for (std::size_t i=0; i<menuTowers.size(); ++i) {
         auto& icon = menuTowers[i];
         icon = textureManager->getWorldAtlas().towers.sprite(Tower::art[i].icon);
-        icon.setScale(.18f,.18f);
+        icon.setScale(.132f,.132f);
         const auto area = itemBox(i);
-        icon.setPosition(area.left+area.width/2,area.top+62);
+        icon.setPosition(area.left+area.width/2,area.top+46);
     }
 }
 
@@ -302,33 +302,35 @@ void GameplayUI::drawWave(sf::RenderTarget& target) const {
     const auto status = active ? std::to_string(waveManager->getEnemies().size())+" left" :
         seconds ? "Next wave  00:"+std::string(seconds<10 ? "0" : "")+std::to_string(seconds) :
         "Next wave "+std::to_string(waveManager->getWaveNumber()+1);
-    c.panel(waveStatus,7);
-    c.text(waveStatus,status,15,color);
+    c.panel(waveStatus,5);
+    c.text(waveStatus,status,14,color);
     if (seconds) c.progress(waveTrack,waveManager->remainingFraction(),color);
     const auto state = active ? ui::State::Disabled : !waveButton.contains(mousePos) ?
         ui::State::Normal : mouseLeftPressed ? ui::State::Pressed : ui::State::Hover;
-    c.button(waveButton,active ? "In battle" : "Start Wave",ui::Tone::Green,state);
-    c.icon({Sheet::General,active ? "skull" : "swords"},{1039,601,33,33});
+    c.button(waveButton,"",ui::Tone::Green,state);
+    c.text({waveButton.left+35,waveButton.top+(state==ui::State::Pressed ? 2 : 0),161,waveButton.height},
+           active ? "In battle" : "Start Wave",15,active ? ui::theme::muted : ui::theme::paper);
+    c.icon({Sheet::General,active ? "skull" : "swords"},{waveButton.left+11,waveButton.top+11,26,26});
 }
 
 void GameplayUI::render(sf::RenderTarget& target, bool globals) const {
     ui::Canvas c(target,textureManager->getUIAtlas(),font);
-    for (float x : {154.f,385.f,548.f,704.f,880.f,1070.f})
-        c.icon({Sheet::Decor,"gold"},{x-5,14,10,10});
-    c.icon({Sheet::General,"crystal"},{555,4,30,30});
-    c.text({584,0,114,39},std::to_string(waveManager->crystalsEarned())+" CP",16,{119,236,255});
+    for (float x : {137.f,371.f,539.f,700.f,876.f,1084.f})
+        c.icon({Sheet::Decor,"gold"},{x-4,13,8,8});
+    c.icon({Sheet::General,"crystal"},{557,5,24,24});
+    c.text({583,0,100,barHeight},std::to_string(waveManager->crystalsEarned())+" CP",15,{119,236,255});
     target.draw(healthQuads,&textureManager->getUIAtlas()[Sheet::General].texture());
-    c.text({293,0,87,39},std::to_string(player->getHealth())+"/"+std::to_string(player->getMaxHP()),
-           ui::theme::body,ui::theme::paper);
-    c.icon({Sheet::Combat,"gold"},{391,4,30,30});
-    c.text({424,0,118,39},std::to_string(player->getCoins()),ui::theme::body,ui::theme::gold,true);
-    c.icon({Sheet::General,"flag"},{711,4,30,30});
-    c.text({744,0,130,39},"Wave "+std::to_string(waveManager->getWaveNumber()),
-           ui::theme::body,ui::theme::paper,true);
-    c.icon({Sheet::General,"trophy"},{886,4,30,30});
-    c.text({919,0,145,39},std::to_string(player->getScore()),ui::theme::body,ui::theme::gold,true);
-    c.icon({Sheet::Combat,"global"},{1075,2,36,36});
-    c.text({1112,0,171,39},"G - Upgrades",16,globals ? ui::theme::good : ui::theme::gold);
+    c.text({276,0,86,barHeight},std::to_string(player->getHealth())+"/"+std::to_string(player->getMaxHP()),
+           15,ui::theme::paper);
+    c.icon({Sheet::Combat,"gold"},{392,5,24,24});
+    c.text({419,0,114,barHeight},std::to_string(player->getCoins()),15,ui::theme::gold,true);
+    c.icon({Sheet::General,"flag"},{720,5,24,24});
+    c.text({748,0,122,barHeight},"Wave "+std::to_string(waveManager->getWaveNumber()),
+           15,ui::theme::paper,true);
+    c.icon({Sheet::General,"trophy"},{895,5,24,24});
+    c.text({924,0,154,barHeight},std::to_string(player->getScore()),15,ui::theme::gold,true);
+    c.icon({Sheet::Combat,"global"},{1096,3,28,28});
+    c.text({1126,0,160,barHeight},"G - Upgrades",15,globals ? ui::theme::good : ui::theme::gold);
     drawShop(target);
     drawWave(target);
 }

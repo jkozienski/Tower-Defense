@@ -820,8 +820,12 @@ struct GameTests {
             return image;
         };
         const auto half = checkTimer("hud-intermission.png");
-        CHECK(half.getPixel(1090,697)==ui::theme::gold);
-        CHECK(half.getPixel(1200,697)!=ui::theme::gold);
+        const auto trackY = static_cast<unsigned>(track.top+track.height/2);
+        const auto trackX = [&](float fraction) {
+            return static_cast<unsigned>(track.left+track.width*fraction);
+        };
+        CHECK(half.getPixel(trackX(.25f),trackY)==ui::theme::gold);
+        CHECK(half.getPixel(trackX(.75f),trackY)!=ui::theme::gold);
         fresh.gameplayUI->mouseLeftPressed = true;
         fresh.gameplayUI->mouseRightPressed = true;
         fresh.gameplayUI->pollInput(false);
@@ -831,7 +835,7 @@ struct GameTests {
         fresh.gameplayUI->update(fresh.towers);
         CHECK(path.secondsUntilWave()==1 && !path.getWaveExists());
         const auto last = checkTimer("hud-last-second.png");
-        CHECK(last.getPixel(1052,697)==ui::theme::bad);
+        CHECK(last.getPixel(trackX(.07f),trackY)==ui::theme::bad);
         path.update(0.5f);
         CHECK(path.getWaveNumber() == 2 && path.getWaveExists() && path.secondsUntilWave() == 0);
         for (auto& unit : path.getEnemies()) unit->setAlive(false);
@@ -1120,7 +1124,7 @@ struct GameTests {
             target.display();
             CHECK(target.getTexture().copyToImage().saveToFile(file));
         };
-        click({265,551});
+        click({196,606});
         CHECK(ui.trapTab && !ui.placing());
         CHECK(!field.place(0,Barricade,w.enemies));
         CHECK(!field.place(route.size()-1,Barricade,w.enemies));
@@ -1153,8 +1157,8 @@ struct GameTests {
         CHECK(ui.inspectTrap(route[2]) && ui.showingTrap());
         capture("barricade.png");
         CHECK(ui.inspectTrap(route[2]) && !ui.showingTrap());
-        click({305,595});
-        click({100,551});
+        click({318,650});
+        click({70,606});
         CHECK(!ui.trapTab && !ui.placing() && budget == play.player->getCoins());
         w.startNewWave();
         constexpr float step = static_cast<float>(balance::tick);
@@ -1699,7 +1703,8 @@ struct GameTests {
                     int represented = 0;
                     for (auto& heart : ui.healthSprites) {
                         auto b = heart.getGlobalBounds();
-                        CHECK(b.width > 0 && b.left>=159 && b.left+b.width<=291 && b.top>=0 && b.top+b.height<=39);
+                        CHECK(b.width > 0 && b.left>=153 && b.left+b.width<=271 &&
+                              b.top>=0 && b.top+b.height<=GameplayUI::barHeight);
                         const auto& icons = game.textureManager.getUIAtlas()[Sheet::General];
                         CHECK(heart.getTexture()==&icons.texture());
                         if (heart.getTextureRect()==icons.at("heart").rect) represented += 2;
@@ -1890,7 +1895,8 @@ struct GameTests {
         CHECK(ui.healthSprites.size() == (hpLimit+1)/2);
         for (const auto& heart : ui.healthSprites) {
             auto b = heart.getGlobalBounds();
-            CHECK(b.left>=159 && b.left+b.width<=291 && b.top>=0 && b.top+b.height<=39);
+            CHECK(b.left>=153 && b.left+b.width<=271 &&
+                              b.top>=0 && b.top+b.height<=GameplayUI::barHeight);
         }
         CHECK(ui.healthSprites.back().getTextureRect()==game.textureManager.getUIAtlas()[Sheet::General].at("empty").rect);
         play.showGlobals = true;
@@ -2259,24 +2265,24 @@ struct GameTests {
             };
             tip(0,"tower");
             tip(2,"cannon");
-            CHECK(hud.waveButton.contains(mapped({1146,620})));
+            CHECK(hud.waveButton.contains(mapped({1165,646})));
             CHECK(!hud.waveButton.contains(mapped({1146,674})));
             CHECK(hud.slotCount()==balance::towers.size());
             for (std::size_t i=0; i<hud.slotCount(); ++i)
                 CHECK(!hud.slotItem(i).trap && hud.slotItem(i).id==i);
             const int initialGold = selected.player->getCoins();
-            hud.mousePos = mapped({510,640});
+            hud.mousePos = mapped({648,660});
             hud.mouseLeftPressedLastFrame = true;
             hud.mouseLeftPressed = false;
             hud.update(selected.towers);
             CHECK(!hud.placingTrap && hud.selection==1 && hud.paid==125);
-            hud.mousePos = mapped({265,551});
+            hud.mousePos = mapped({196,606});
             hud.update(selected.towers);
             CHECK(hud.trapTab && !hud.placing() && selected.player->getCoins()==initialGold);
             selected.player->decreaseHealth(1);
             selected.player->increaseScore(123456789);
             selected.player->decreaseCoins(400);
-            hud.mousePos = mapped({265,551});
+            hud.mousePos = mapped({196,606});
             hud.mouseLeftPressedLastFrame = true;
             hud.mouseLeftPressed = false;
             hud.update(selected.towers);
@@ -2291,13 +2297,13 @@ struct GameTests {
             capture("hud-traps-"+std::to_string(size.x));
             tip(0,"slow");
             tip(5,"freeze");
-            hud.mousePos = mapped({940,626});
+            hud.mousePos = mapped({978,660});
             hud.update(selected.towers);
             CHECK(hud.selection==5 && hud.paid==0 && !hud.canBuy());
             capture("hud-shortfall-"+std::to_string(size.x));
             hud.cancelPurchase();
             CHECK(selected.player->getCoins()==100);
-            hud.mousePos = mapped({1146,620});
+            hud.mousePos = mapped({1165,646});
             hud.mouseLeftPressedLastFrame = false;
             hud.mouseLeftPressed = true;
             hud.checkWaveButton();
@@ -2497,6 +2503,14 @@ struct GameTests {
         escape.type = sf::Event::KeyPressed;
         escape.key.code = sf::Keyboard::Escape;
         run.handleInput(escape);
+        CHECK(run.paused && run.transition().screen==Screen::Stay);
+        run.handleInput(escape);
+        CHECK(!run.paused && run.transition().screen==Screen::Stay);
+        sf::Event menuClick{};
+        menuClick.type = sf::Event::MouseButtonPressed;
+        const auto menuPixel = game.window.mapCoordsToPixel({60,17});
+        menuClick.mouseButton = {sf::Mouse::Left,menuPixel.x,menuPixel.y};
+        run.handleInput(menuClick);
         CHECK(run.paused && run.transition().screen==Screen::Stay);
         run.handleInput(escape);
         CHECK(!run.paused && run.transition().screen==Screen::Stay);

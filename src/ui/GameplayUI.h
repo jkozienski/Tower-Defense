@@ -26,9 +26,9 @@ private:
     std::vector<sf::Sprite> healthSprites;
     sf::VertexArray healthQuads{sf::Quads};
     std::array<sf::String,3> priceLabels;
-    const sf::FloatRect waveButton{1026,586,252,65};
-    const sf::FloatRect waveStatus{1026,658,252,42};
-    const sf::FloatRect waveTrack{1036,689,232,16};
+    const sf::FloatRect waveButton{1060,622,210,48};
+    const sf::FloatRect waveStatus{1060,671,210,30};
+    const sf::FloatRect waveTrack{1065,700,200,14};
     sf::FloatRect tabBox(bool traps) const;
     void drawWave(sf::RenderTarget& target) const;
 
@@ -78,6 +78,8 @@ private:
     void initTurretSprites();
 
 public:
+    // Logical pixels in Display::fitView's 1296 x 720 canvas.
+    static constexpr float barHeight = 34, tabsTop = 590, shopTop = 618;
     GameplayUI(sf::RenderWindow* renderWindow,TextureManager* texturesIn, SoundManager* audio,WaveManager* waves, Player* owner, Map* levelMap);
 
     void updateMousePos();

@@ -52,13 +52,13 @@ void GameplayUI::initTrapIcons() {
 }
 
 sf::FloatRect GameplayUI::tabBox(bool traps) const {
-    return {traps ? 187.f : 12.f,531,174,43};
+    return {traps ? 134.f : 8.f,tabsTop,124,32};
 }
 
 sf::FloatRect GameplayUI::itemBox(std::size_t i) const {
-    const float step = 1000.f/float(trapIcons.size());
-    const float left = 12.f+(1000.f-step*float(slotCount()))/2;
-    return {left+step*float(i),581,step-7,128};
+    constexpr float width = 126, step = width+6;
+    const float left = (1296.f-width-step*float(slotCount()-1))/2;
+    return {left+step*float(i),shopTop+5,width,92};
 }
 
 int GameplayUI::itemPrice(Item item) const {
@@ -67,11 +67,15 @@ int GameplayUI::itemPrice(Item item) const {
 
 void GameplayUI::drawShop(sf::RenderTarget& out) const {
     ui::Canvas c(out,textureManager->getUIAtlas(),font);
+    // Short card labels in TrapKind order. Tooltips retain the full names.
+    static constexpr std::array trapLabels{"Slow","Barricade","Spike","Poison","Mine","Freeze"};
+    static_assert(trapLabels.size()==balance::traps.size());
     for (bool traps : {false,true}) {
         const auto tab = tabBox(traps);
         const auto state = traps==trapTab ? ui::State::Selected :
             tab.contains(mousePos) ? ui::State::Hover : ui::State::Normal;
-        c.tab(tab,traps ? "Traps" : "Towers",state);
+        c.tab(tab,"",state);
+        c.text(tab,traps ? "Traps" : "Towers",14,traps==trapTab ? ui::theme::gold : ui::theme::paper);
     }
     for (std::size_t slot=0; slot<slotCount(); ++slot) {
         const auto item = slotItem(slot);
@@ -81,21 +85,20 @@ void GameplayUI::drawShop(sf::RenderTarget& out) const {
         const bool available = player->getCoins()+paid>=itemPrice(item);
         const auto color = selected || area.contains(mousePos) ? ui::theme::gold : ui::theme::paper;
         const float mid = area.left+area.width/2;
-        c.panel(area,9);
+        c.panel(area,6);
         if (trap) {
             auto icon = trapIcons[i];
-            icon.scale(1.3f,1.3f);
-            icon.setPosition(mid,area.top+38);
+            icon.setPosition(mid,area.top+26);
             out.draw(icon);
         } else out.draw(menuTowers[i]);
-        c.text({area.left+5,area.top+65,area.width-10,28},
-               trap ? balance::traps[i].name : Tower::art[i].name,15,color);
-        c.icon({Sheet::General,"coin"},{mid-35,area.top+92,25,25});
-        c.text({mid-7,area.top+92,49,25},trap ? sf::String(std::to_string(itemPrice(item))) : priceLabels[i],
-               15,available ? ui::theme::gold : ui::theme::bad,true);
+        c.text({area.left+5,area.top+46,area.width-10,20},
+               trap ? trapLabels[i] : Tower::art[i].name,14,color);
+        c.icon({Sheet::General,"coin"},{mid-28,area.top+65,21,21});
+        c.text({mid-5,area.top+65,42,21},trap ? sf::String(std::to_string(itemPrice(item))) : priceLabels[i],
+               14,available ? ui::theme::gold : ui::theme::bad,true);
         if (selected || area.contains(mousePos))
             c.icon({Sheet::Hud,selected ? (available ? "valid" : "invalid") : "corners"},
-                   {mid-34,area.top+2,68,68});
+                   {mid-24,area.top+2,48,48});
     }
 }
 
@@ -149,8 +152,9 @@ void GameplayUI::drawInfo(sf::RenderTarget& out) const {
         const auto [trap,i] = slotItem(slot);
         const auto box = itemBox(slot);
         const float x = std::clamp(box.left+box.width/2-212.f,8.f,864.f);
-        const float y = trap ? 308.f : 242.f;
-        c.panel({x,y,424,518-y},16);
+        const float bottom = tabsTop-8;
+        const float y = bottom-(trap ? 210.f : 276.f);
+        c.panel({x,y,424,bottom-y},12);
         auto icon = trap ? trapIcons[i] : menuTowers[i];
         icon.setPosition(x+50,y+(trap ? 41.f : 64.f));
         out.draw(icon);
