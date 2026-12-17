@@ -66,7 +66,7 @@ int Enemy::takeHit(int hundredths, DamageKind kind) {
     if (before > health) hitTime = .14f;
     if (feedback && before > health) {
         const auto box = getGlobalBounds();
-        feedback->report({box.left + box.width/2, box.top}, before-health, kind);
+        feedback->report({box.left + box.width/2+lateral.x, box.top+lateral.y-10}, before-health, kind);
     }
     return before-health;
 }
@@ -80,7 +80,9 @@ void Enemy::setAlive(bool newAlive)
 }
 
 void Enemy::drawHealthOnHover(sf::RenderTarget& target, sf::Vector2f cursor) const {
-    const auto bounds = getGlobalBounds();
+    auto bounds = getGlobalBounds();
+    bounds.left += lateral.x;
+    bounds.top += lateral.y-10;
     if (!isAlive || maxHealth <= 0 || !bounds.contains(cursor)) return;
     const float hp = std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth*100), 0.f, 1.f);
     sf::RectangleShape bar({bounds.width, 6.f});
@@ -125,8 +127,8 @@ sf::Sprite Enemy::frame(int column) const {
     rect.left += column*rect.width;
     sf::Sprite body(textureManager->getWorldAtlas().undead.texture(),rect);
     body.setOrigin(sf::Vector2f(row.anchor));
-    const auto center = tileCenter();
-    body.setPosition(std::round(center.x),std::round(center.y)+15.f);
+    const auto center = visualCenter();
+    body.setPosition(std::round(center.x),std::round(center.y)+5.f);
     return body;
 }
 
@@ -136,6 +138,14 @@ sf::Sprite Enemy::deathPose() const {
 
 void Enemy::render(sf::RenderTarget* target) {
     if (isAlive && !isFinished) target->draw(pose());
+}
+
+void Enemy::setLane(float fraction) {
+    // Reserve room for the contact patch, not the transparent animation frame.
+    const float limit = std::max(0.f,std::min(map->getWidthTile(),map->getHeightTile())/3
+                                      - visualSize()*.1875f);
+    lane = std::clamp(fraction,-1.f,1.f)*limit;
+    updateFacing();
 }
 
 void Enemy::updateFacing() {
@@ -165,6 +175,9 @@ void Enemy::updateFacing() {
         }
     }
     if (angle != sprite.getRotation()) sprite.setRotation(angle);
+    // Keep targeting and timing on the grid. Sample the same cross-section as the mesh.
+    lateral = travelled<0 ? sf::Vector2f(0,lane) : map->roadPosition(travelled,lane)-tileCenter();
+
 }
 
 double Enemy::getPathProgress() const {
@@ -295,7 +308,7 @@ void Enemy::drawStatus(SpriteBatch& target) const {
     if (!isAlive || !(burning.remaining || chilled || frozen)) return;
     const auto& atlas = textureManager->getWorldAtlas().traps;
     const float factor = std::min(1.f,visualSize()/48.f);
-    const sf::Vector2f foot(std::round(position.x)+24,std::round(position.y)+35);
+    const auto foot = visualCenter()+sf::Vector2f(0,1);
     if (burning.remaining) {
         auto fire = atlas.sprite("flame");
         fire.setPosition(foot);
@@ -316,7 +329,7 @@ void Enemy::drawStatus(SpriteBatch& target) const {
 void Enemy::appendEffects(sf::VertexArray& mesh) const {
     if (!isAlive) return;
     const float factor = std::min(1.f,visualSize()/48.f);
-    const auto c = position + sf::Vector2f(24,39-15*factor);
+    const auto c = visualCenter() + sf::Vector2f(0,5-15*factor);
     const int frame = static_cast<int>(effectAge*9);
     auto box = [&](float x,float y,float w,float h,sf::Color color) {
         art::rect(mesh,c+sf::Vector2f(x,y)*factor,w,h,color);

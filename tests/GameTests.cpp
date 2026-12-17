@@ -279,27 +279,20 @@ struct GameTests {
             return target.getTexture().copyToImage();
         };
 
-        // At native atlas resolution, verify both ends, straights and all four bends.
+        // A tight hairpin must keep both extreme lanes inside the stone strip.
         std::istringstream input("XTT..\n..T..\n.TT..\n.T...\n.TTTE\n");
         const auto route = MapGenerator::read(input);
-        const std::vector<int> masks{2,10,12,5,9,6,5,3,10,10,8};
-        CHECK(route.cells.size() == masks.size());
-        CHECK(target.create(640,640));
-        const auto actual = render(Map(route,128,128,&game.textureManager));
-        const auto& atlas = game.textureManager.getWorldAtlas().terrain;
-        const auto source = atlas.texture().copyToImage();
-        for (std::size_t i = 0; i < masks.size(); ++i) {
-            const auto cell = route.cells[i];
-            const auto matches = [&](const std::string& prefix) {
-                const auto rect = atlas.at(prefix + std::to_string(masks[i])).rect;
-                for (int y = 0; y < 128; ++y) {
-                    const auto* row = actual.getPixelsPtr() + 4*((cell.y*128+y)*640 + cell.x*128);
-                    const auto* expected = source.getPixelsPtr() + 4*((rect.top+y)*source.getSize().x + rect.left);
-                    if (std::memcmp(row,expected,128*4) != 0) return false;
-                }
-                return true;
-            };
-            CHECK(matches("roadA") || matches("roadB"));
+        CHECK(target.create(240,240));
+        const Map bend(route,48,48,&game.textureManager);
+        const auto actual=render(bend);
+        CHECK(bend.roadPosition(0)==bend.waypoints().front());
+        CHECK(bend.roadPosition(480)==bend.waypoints().back());
+        for (int d=1;d<480;++d) {
+            for (float lane : {-10.f,0.f,10.f}) {
+                const auto point=bend.roadPosition(d,lane);
+                const auto pixel=actual.getPixel(unsigned(point.x),unsigned(point.y));
+                CHECK(pixel.r>pixel.g);
+            }
         }
 
         // The frame must clip only the drawing, including partially visible edge cells.
@@ -553,6 +546,24 @@ struct GameTests {
                 }
                 CHECK(!unit.getFinished());
             }
+            // Run both poses through the complete hairpin, including the exit tick.
+            Player baseline(5,0,500), shifted(5,0,500);
+            Unit a(pos,25,100,1,96,5,50,&route,&game.textureManager,&baseline);
+            Unit b(pos,25,100,1,96,5,50,&route,&game.textureManager,&shifted);
+            b.setLane(1);
+            auto previous = b.visualCenter();
+            for (int tick=0; tick<3000 && !a.getFinished(); ++tick) {
+                a.update(1.f/120);
+                b.update(1.f/120);
+                CHECK(a.getFinished()==b.getFinished());
+                CHECK(a.getGlobalBounds()==b.getGlobalBounds());
+                CHECK(a.getPathProgress()==b.getPathProgress());
+                const auto delta = b.visualCenter()-previous;
+                CHECK(std::hypot(delta.x,delta.y)<1.7f);
+                CHECK(std::abs(std::hypot(b.visualCenter().x-a.visualCenter().x,b.visualCenter().y-a.visualCenter().y)-b.lane)<.02f);
+                previous = b.visualCenter();
+            }
+            CHECK(a.getFinished() && baseline.getHealth()==4 && shifted.getHealth()==4);
             Unit fast(pos,25,100,1,96,5,50,&route,&game.textureManager,&owner);
             fast.update(6.5f);
             CHECK(fast.sprite.getRotation() == 180.f);
@@ -736,6 +747,35 @@ struct GameTests {
             match.render(&target);
             target.display();
             CHECK(target.getTexture().copyToImage().saveToFile("wave-units.png"));
+            for (auto& unit : wave.enemies) unit->setLane(0);
+            match.render(&target);
+            target.display();
+            CHECK(target.getTexture().copyToImage().saveToFile("wave-center.png"));
+            // Synthetic crowd: pairs at equal progress, independent of production spacing.
+            wave.enemies.clear();
+            const auto origin = match.map->waypoints().front()-sf::Vector2f(24,24);
+            for (int i=0;i<60;++i) {
+                auto unit = std::make_unique<EnemyEasy>(origin,25,25,1,96,5,50,
+                    match.map.get(),&game.textureManager,match.player.get());
+                unit->setLane(i%2 ? 1.f : -1.f);
+                unit->update(float(i/2+1)*.375f);
+                wave.enemies.push_back(std::move(unit));
+            }
+            for (const auto point : match.map->waypoints()) {
+                const auto cell = point+sf::Vector2f(-24,24);
+                if (!match.map->canPlaceTower(cell.x/48,cell.y/48)) continue;
+                auto tower = match.gameplayUI->createTower(0);
+                tower->setPosition(cell.x,cell.y);
+                match.towers.push_back(std::move(tower));
+                if (match.towers.size()==3) break;
+            }
+            CHECK(match.towers.size()==3);
+            match.render(&target);
+            target.display();
+            CHECK(target.getTexture().copyToImage().saveToFile("formation.png"));
+            CHECK(wave.layers.size()==63);
+            for (std::size_t i=1;i<wave.layers.size();++i)
+                CHECK(wave.layers[i-1].y<=wave.layers[i].y);
         }
         {
             auto& match = start();
@@ -1552,14 +1592,15 @@ struct GameTests {
         sf::Vector2f hover(65,65);
         first.setPosition(hover);
         first.setHealth(15);
+        const auto barY = unsigned(first.pose().getPosition().y-46);
         overlay.clear(sf::Color::Transparent);
         first.drawHealthOnHover(overlay, {0,0});
         overlay.display();
-        CHECK(overlay.getTexture().copyToImage().getPixel(70,58).a == 0);
+        CHECK(overlay.getTexture().copyToImage().getPixel(70,barY).a == 0);
         first.drawHealthOnHover(overlay, {80,80});
         overlay.display();
         const auto image = overlay.getTexture().copyToImage();
-        CHECK(image.getPixel(70,58).g > 100 && image.getPixel(105,58).g < 100);
+        CHECK(image.getPixel(70,barY).g > 100 && image.getPixel(105,barY).g < 100);
         first.setHealth(30);
         sf::Vector2f queued(-500,0);
         for (auto& enemy : enemies) enemy->setPosition(queued);

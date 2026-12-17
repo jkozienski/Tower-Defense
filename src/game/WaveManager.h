@@ -6,11 +6,15 @@
 #include <memory>
 #include <vector>
 
+class Tower;
 class WaveManager {
     friend struct GameTests;
     std::vector<std::unique_ptr<Enemy>> enemies;
     sf::VertexArray effects{sf::Quads}, sprites{sf::Quads};
     sf::CircleShape carrierHalo{28.f,20};
+    unsigned formationSeed;
+    struct Layer { float y; std::size_t order; Enemy* enemy; Tower* tower; };
+    std::vector<Layer> layers;
     struct Remains {
         sf::Sprite first;
         float age = 0;
@@ -32,7 +36,7 @@ class WaveManager {
 
 public:
     TrapField traps;
-    WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, meta::Profile& account, DamageSink* sink = nullptr);
+    WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, meta::Profile& account, DamageSink* sink = nullptr, unsigned seed = 0);
 
     [[nodiscard]] bool getWaveExists() const { return !enemies.empty(); }
     [[nodiscard]] float remainingFraction() const {
@@ -53,5 +57,5 @@ public:
     bool critical(int chance);
     void startNewWave();
     void update(const float& dt);
-    void render(sf::RenderTarget* target);
+    void render(sf::RenderTarget* target, const std::vector<std::unique_ptr<Tower>>& towers);
 };

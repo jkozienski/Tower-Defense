@@ -161,10 +161,9 @@ void GameState::render(sf::RenderTarget* target)
     gameplayUI->drawTraps(*target);
     for (std::size_t i=0; i<towers.size(); ++i)
         towers[i]->drawRange(*target,upgradeUI.selected(i) && !gameplayUI->placing());
-    this->waveManager->render(target);
+    this->waveManager->render(target,towers);
     {
         SpriteBatch batch(*target,worldSprites);
-        for (const auto& tower : towers) tower->render(batch);
         for (const auto& tower : towers) tower->drawEffects(batch);
     }
     damageText.drawEffects(*target,textureManager->getWorldAtlas());
@@ -274,7 +273,15 @@ void GameState::drawDecorations(sf::RenderTarget& target) {
     SpriteBatch batch(target,worldSprites);
     for (const auto& item : decorations) {
         const auto occupied = [&](const auto& tower) { return tower->getPosition() == item.cell; };
-        if (std::none_of(towers.begin(),towers.end(),occupied)) batch.draw(item.sprite);
+        if (std::any_of(towers.begin(),towers.end(),occupied)) continue;
+        // Project the same silhouette onto the soil, inside its original cell.
+        auto shadow = item.sprite;
+        const auto bounds = shadow.getGlobalBounds();
+        shadow.scale(.78f,.18f);
+        shadow.move(.06f*bounds.width,.38f*bounds.height);
+        shadow.setColor({27,24,12,105});
+        batch.draw(shadow);
+        batch.draw(item.sprite);
     }
 }
 
@@ -311,7 +318,7 @@ void GameState::begin() {
     if (!preview || !map) return;
     const auto& profile = balance::profile(level);
     player = std::make_unique<Player>(profile.hp,0,profile.money,progression.levels);
-    waveManager = std::make_unique<WaveManager>(map.get(),player.get(),textureManager,level,progression,&damageText);
+    waveManager = std::make_unique<WaveManager>(map.get(),player.get(),textureManager,level,progression,&damageText,seed);
     gameplayUI = std::make_unique<GameplayUI>(window,textureManager,soundManager,waveManager.get(),player.get(),map.get());
     draft = std::make_unique<UpgradeDraft>(*player,*waveManager,towers);
     preview = false;

@@ -14,7 +14,13 @@ protected:
 
     std::vector<std::vector<char>> grid;
     const SpriteAtlas& terrainAtlas;
-    sf::VertexArray terrain{sf::Quads}, edges{sf::Quads};
+    sf::VertexArray terrain{sf::Quads}, banks{sf::Quads};
+    std::optional<sf::FloatRect> previewField;
+    struct Section { sf::Vector2f p,n; float progress; };
+    std::vector<Section> sections;
+    void straight(sf::Vector2f a,sf::Vector2f b,float phase,float progress);
+    void buildRoad();
+    void ribbon();
     std::vector<sf::Vector2f> points;
     std::vector<double> distances;
     int pathDistance = 0;
@@ -25,6 +31,7 @@ public:
 
     Map(Route route, float tileWidth, float tileHeight, TextureManager* texturesIn,
         std::optional<sf::FloatRect> field = std::nullopt);
+    sf::Vector2f roadPosition(double progress,float lane=0) const;
     const auto& waypoints() const { return points; }
     const auto& cumulativeDistances() const { return distances; }
     Map(const std::string& filename, float tileWidth, float tileHeight, TextureManager* texturesIn,

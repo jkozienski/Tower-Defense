@@ -112,7 +112,7 @@ void GameplayUI::drawTraps(sf::RenderTarget& out) const {
         const bool closed = t.kind == TrapKind::Slow && t.flash > 0 && t.flash < .12f;
         const bool cooling = t.cooldown > 0 && t.flash <= 0 && !t.hp;
         auto sprite = (closed || cooling ? trapCooling : t.flash > 0 ? trapActive : trapIcons)[id];
-        sprite.setPosition(map->waypoints()[i]);
+        sprite.setPosition(map->roadPosition(map->cumulativeDistances()[i]));
         if (cooling) sprite.setColor(sprite.getColor()*sf::Color(165,165,165,220));
         if (i==inspectedTrap) box(out,area,{255,226,58,150});
         out.draw(sprite);

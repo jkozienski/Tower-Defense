@@ -23,6 +23,8 @@ class Enemy {
     const WorldAtlas::Directions* rows = nullptr;
     float visualSize() const { return float(rows->front().rect.height); }
     sf::Sprite frame(int column) const;
+    float lane = 0;
+    sf::Vector2f lateral{};
     float hitTime = 0, attackTime = 0;
     bool walking = false;
     double effectAge = 0;
@@ -76,6 +78,8 @@ public:
 
 	virtual void update(const float& dt) = 0;
 	virtual void render(sf::RenderTarget* target);
+    void setLane(float fraction);
+    sf::Vector2f visualCenter() const { return tileCenter()+lateral; }
     sf::Sprite pose() const;
     sf::Sprite deathPose() const;
 

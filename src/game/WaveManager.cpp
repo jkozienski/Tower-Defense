@@ -4,11 +4,12 @@
 #include "entities/enemies/EnemyHard.h"
 
 #include "resources/SpriteBatch.h"
+#include "entities/towers/Tower.h"
 #include <random>
 #include <cmath>
 
-WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, meta::Profile& account, DamageSink* sink)
-    : feedback(sink), textureManager(texturesIn), map(levelMap), player(owner), level(difficulty), run(account,difficulty), traps(*levelMap,owner->globals().permanent) {
+WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesIn, Difficulty difficulty, meta::Profile& account, DamageSink* sink, unsigned seed)
+    : formationSeed(seed), feedback(sink), textureManager(texturesIn), map(levelMap), player(owner), level(difficulty), run(account,difficulty), traps(*levelMap,owner->globals().permanent) {
     carrierHalo.setFillColor({255,211,38,100});
     carrierHalo.setOutlineThickness(3);
     carrierHalo.setOutlineColor({255,207,0});
@@ -17,12 +18,17 @@ WaveManager::WaveManager(Map* levelMap, Player* owner, TextureManager* texturesI
 void WaveManager::generateWave() {
     const auto wave = balance::wave(level,currentWaveNumber);
     auto spawn = map->waypoints().front() - sf::Vector2f(map->getWidthTile()/2,map->getHeightTile()/2);
+    // Independent stream: visual choices must never consume combat RNG.
+    std::minstd_rand formation(formationSeed ^ (unsigned(currentWaveNumber)*2654435761u));
+    float side = formation()%2 ? 1.f : -1.f;
     auto group = [&]<class Unit>(std::size_t i) {
         const auto& stats = balance::enemies[i];
         for (int j = 0; j < wave.count[i]; ++j) {
             enemies.push_back(std::make_unique<Unit>(spawn,wave.hp[i],wave.hp[i],1,wave.speed,
                 stats.coins,stats.score,map,textureManager,player));
             enemies.back()->setDamageSink(feedback);
+            enemies.back()->setLane(side*(.35f+float(formation()%66)*.01f));
+            if (formation()%5) side = -side;
             spawn.x -= map->getWidthTile()*stats.spacing;
         }
     };
@@ -115,7 +121,8 @@ void WaveManager::update(const float& dt) {
     }
 }
 
-void WaveManager::render(sf::RenderTarget* target) {
+void WaveManager::render(sf::RenderTarget* target, const std::vector<std::unique_ptr<Tower>>& towers) {
+    layers.clear();
     effects.clear();
     SpriteBatch batch(*target,sprites);
     // Include the lifted ground anchor, death frames, status art and carrier halo.
@@ -132,8 +139,22 @@ void WaveManager::render(sf::RenderTarget* target) {
     }
     for (const auto& enemy : enemies) {
         if (!enemy->getAlive() || enemy->getFinished()) continue;
-        const auto center = enemy->getPosition()+sf::Vector2f(24,24);
+        const auto center = enemy->visualCenter();
         if (!rotated && !visible.contains(center)) continue;
+        layers.push_back({center.y+5,layers.size(),enemy.get(),nullptr});
+    }
+    for (const auto& tower : towers)
+        layers.push_back({tower->getPosition().y+48,layers.size(),nullptr,tower.get()});
+    std::sort(layers.begin(),layers.end(),[](const Layer& a,const Layer& b) {
+        return a.y==b.y ? a.order<b.order : a.y<b.y;
+    });
+    for (const auto& layer : layers) {
+        if (layer.tower) {
+            layer.tower->render(batch);
+            continue;
+        }
+        const auto* enemy = layer.enemy;
+        const auto center = enemy->visualCenter();
         if (enemy->carriesUpgrade()) {
             carrierHalo.setPosition(std::round(center.x)-28,std::round(center.y)-28);
             batch.draw(carrierHalo);
