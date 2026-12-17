@@ -308,7 +308,9 @@ void Enemy::drawStatus(SpriteBatch& target) const {
     if (!isAlive || !(burning.remaining || chilled || frozen)) return;
     const auto& atlas = textureManager->getWorldAtlas().traps;
     const float factor = std::min(1.f,visualSize()/48.f);
-    const auto foot = visualCenter()+sf::Vector2f(0,1);
+    // Use the same rounded anchor as frame() so status art follows the body.
+    const auto center = visualCenter();
+    const sf::Vector2f foot{std::round(center.x),std::round(center.y)+1};
     if (burning.remaining) {
         auto fire = atlas.sprite("flame");
         fire.setPosition(foot);

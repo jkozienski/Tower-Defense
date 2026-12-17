@@ -31,7 +31,7 @@ void FloatingDamageText::drawEffects(sf::RenderTarget& target, const WorldAtlas&
         auto sprite = (trap ? world.traps : world.towers).sprite(name);
         const float scale = b.scale*(.8f+.55f*t);
         sprite.setScale(scale,scale);
-        sprite.setPosition(b.center);
+        sprite.setPosition(std::round(b.center.x),std::round(b.center.y));
         auto color = b.tint;
         color.a = static_cast<sf::Uint8>(255.f*(1.f-t*t));
         sprite.setColor(color);

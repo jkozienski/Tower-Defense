@@ -216,12 +216,15 @@ void Tower::drawRange(sf::RenderTarget& target, bool selected) const {
 
 void Tower::render(SpriteBatch& target) const {
     target.draw(base);
-    const auto top = posedWeapon();
+    auto top = posedWeapon();
+    const auto hub = top.getPosition();
+    top.setPosition(std::round(hub.x),std::round(hub.y));
     target.draw(top);
     if (model == 2 && kick > .68f) {
         auto flash = textureManager->getWorldAtlas().towers.sprite("flash");
         flash.setOrigin(84,82);
-        flash.setPosition(top.getTransform().transformPoint(top.getOrigin()+sf::Vector2f(136,0)));
+        const auto tip = top.getTransform().transformPoint(top.getOrigin()+sf::Vector2f(136,0));
+        flash.setPosition(std::round(tip.x),std::round(tip.y));
         flash.setRotation(top.getRotation());
         flash.setScale(.16f,.16f);
         flash.setColor({255,255,255,static_cast<sf::Uint8>(240.f*(kick-.68f)/.32f)});

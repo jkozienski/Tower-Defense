@@ -99,7 +99,7 @@ void testAtlas() {
         }
         target.display();
         const auto actual = target.getTexture().copyToImage();
-        CHECK(std::memcmp(actual.getPixelsPtr(), expected.getPixelsPtr(), 1536 * 1024 * 4) == 0);
+        CHECK(std::memcmp(actual.getPixelsPtr(), expected.getPixelsPtr(), target.getSize().x * target.getSize().y * 4) == 0);
     };
     verify(world.towers, "world_01_towers.png", 15);
     CHECK(world.undead.entries().size()==576);
@@ -111,6 +111,8 @@ void testAtlas() {
     verify(world.vegetation, "world_04_vegetation.png", 24);
     verify(world.environment, "world_05_environment.png", 24);
     verify(world.structures, "world_06_spawn_and_base.png", 14);
+    CHECK(target.create(1536,1152));
+    verify(world.undead, "world_07_enemies_undead.png", 576);
 
     try {
         world.towers.at("gate_S");
@@ -531,6 +533,8 @@ struct GameTests {
                         last = rotation;
                         const auto center = unit.getPosition()+offset;
                         CHECK(unit.sprite.getPosition() == center);
+                        const auto visual = unit.visualCenter();
+                        CHECK(unit.pose().getPosition()==sf::Vector2f(std::round(visual.x),std::round(visual.y)+5));
                         const auto hit = unit.getGlobalBounds();
                         CHECK(hit.width == initial.width && hit.height == initial.height);
                         CHECK(std::abs(hit.left + hit.width/2 - center.x) < 0.001f);
